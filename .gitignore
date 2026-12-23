@@ -6,3 +6,4 @@ dist/
 *.zip
 *.xml
 *.log
+imnita-*.json

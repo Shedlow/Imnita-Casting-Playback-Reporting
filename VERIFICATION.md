@@ -18,3 +18,7 @@ The HTML returned by Jellyfin passed a JavaScript smoke test with simulated page
 ## Outstanding before stable release
 
 Verify the settings UI, receiver-driven HLS, aborted requests, proxy buffering, downloads, queue preloading, multiple users, concurrent sessions and late native reports. Repeat with real Moonfin senders, receivers and Intros installed on a compatible test instance. Check skipped upgrades, duplicate copies, invalid ABI and checksum, interrupted download, read-only configuration and rollback. No dashboard projection ships here. Require proven receiver evidence and correct attribution before adding labels. Verify identical admin-only visibility and timely clearing in both REST and live updates before enabling any projection.
+
+## Guided preview 0.1.1.0
+
+Ran Update Plugins from 0.1.0.0 using a local feed. After restart only 0.1.1.0 remained and the saved nine-minute limit persisted. Exercised the settings script returned by Jellyfin using simulated DOM controls connected to the running 12.4 API. Confirmed a direct video request, completion, five guided marks, JSON download payload and clear. Physical Google Cast and the rendered settings page still need field testing.

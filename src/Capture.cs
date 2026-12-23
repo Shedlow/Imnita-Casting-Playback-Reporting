@@ -16,7 +16,7 @@ public sealed class Capture(TimeProvider clock) : IDisposable
     private long generation;
     private int duration;
     private string name = "";
-    private int dropped;
+    private int dropped, step;
     private ITimer? timer;
     private long Elapsed => (long)clock.GetElapsedTime(started).TotalMilliseconds;
     internal long Active => Volatile.Read(ref key) == null ? 0 : Interlocked.Read(ref generation);
@@ -31,7 +31,7 @@ public sealed class Capture(TimeProvider clock) : IDisposable
     {
         Stop();
         events.Clear();
-        dropped = 0;
+        dropped = step = 0;
         name = "";
         timer?.Dispose();
         timer = null;
@@ -62,14 +62,14 @@ public sealed class Capture(TimeProvider clock) : IDisposable
                         TimeSpan.FromMinutes(minutes), TimeSpan.FromMinutes(1));
                     break;
                 case "mark" when key != null && label is "play" or "pause" or "seek" or "lock" or "close" or "next" or "stop" or "resume":
-                    Add(new(Elapsed, label));
+                    Add(new(Elapsed, label)); step++;
                     break;
                 case "stop": Stop(); break;
                 case "clear": Clear(); break;
                 case "status": break;
                 default: return null;
             }
-            return new { Name = name, Active = key != null, Count = events.Count, Dropped = dropped,
+            return new { Name = name, Step = step, Active = key != null, Count = events.Count, Dropped = dropped,
                 Events = key == null ? events.ToArray() : null };
         }
     }

@@ -1,54 +1,119 @@
 <div id="imnitaCastingPage" data-role="page" class="page type-interior pluginConfigurationPage">
-  <div data-role="content"><div class="content-primary">
+  <div data-role="content"><div class="content-primary" style="max-width:42em;margin:auto;line-height:1.5">
     <h2>Imnita Casting Playback Reporting</h2>
-    <p>Observe only. This records pseudonymous stream activity across the server. Use a test library with consenting viewers. No cast labels are applied.</p>
-    <label>Capture limit in minutes <input id="capMinutes" type="number" min="1" max="15" required></label>
-    <button type="button" is="emby-button" id="capSave">Save limit</button>
-    <h3>Controlled test</h3>
-    <p>Start before playback. Perform one action at a time and mark it immediately. Stop and export before starting another test. A new capture replaces the previous one.</p>
-    <select id="capName" aria-label="Test"><option>cast</option><option>native</option><option>download</option><option>concurrent</option></select>
-    <button is="emby-button" data-op="start">Start</button>
-    <select id="capAction" aria-label="Action"><option>play</option><option>pause</option><option>resume</option><option>seek</option><option>lock</option><option>close</option><option>next</option><option>stop</option></select>
-    <button is="emby-button" data-op="mark">Mark action</button>
-    <button is="emby-button" data-op="stop">Stop</button>
-    <p id="capStatus" role="status"></p>
-    <button is="emby-button" data-op="status">Refresh</button>
-    <button is="emby-button" data-op="export">Export JSON</button>
-    <button is="emby-button" data-op="clear">Clear</button>
+    <p>Compare phone playback with Google Cast. This preview only records test events. It leaves the Devices dashboard unchanged.</p>
+    <div style="border-left:4px solid #00a4dc;padding:.7em 1em;background:rgba(100,150,180,.12)">
+      <strong id="capStatus" role="status">Checking Jellyfin…</strong>
+      <div id="capGuide"></div>
+    </div>
+    <p id="capMessage" role="alert"></p>
+    <section id="capSetup" hidden>
+      <h3>1. Choose how you’ll play the video</h3>
+      <select id="capName" aria-label="Playback test" style="font:inherit;padding:.6em;width:100%;border-radius:.3em">
+        <option value="native">On my phone or tablet</option>
+        <option value="cast">Google Cast to a TV or smart display</option>
+        <option value="download">Download only</option>
+        <option value="concurrent">Two streams at once</option>
+      </select>
+      <p>Start here before you press play in Moonfin. Test when you’re the only viewer. This checks streams across the whole server.</p>
+      <button type="button" is="emby-button" class="raised button-submit block" data-op="start">Start test</button>
+      <details><summary>Change the time limit</summary>
+        <p><label>Minutes (1–15) <input id="capMinutes" type="number" min="1" max="15" required style="width:4em;font:inherit"></label>
+        <button type="button" is="emby-button" class="raised" id="capSave">Save limit</button></p>
+      </details>
+    </section>
+    <section id="capLive" hidden>
+      <h3>2. Follow the prompt above</h3>
+      <p>Use Moonfin for playback. After each action, press the matching button here to record when it happened. You can finish early.</p>
+      <button type="button" is="emby-button" class="raised button-submit block" data-op="mark" id="capMark">Mark action</button>
+      <button type="button" is="emby-button" class="raised block" data-op="stop">Finish test</button>
+    </section>
+    <section id="capDone" hidden>
+      <h3>3. Save your results</h3>
+      <p id="capSummary"></p>
+      <button type="button" is="emby-button" class="raised button-submit block" data-op="export">Download test file (.json)</button>
+      <button type="button" is="emby-button" class="raised block" data-op="clear">Clear results and start over</button>
+      <p>Download before clearing. For a comparison, use the same video and switch from phone playback to Google Cast.</p>
+    </section>
+    <button type="button" is="emby-button" class="raised" data-op="status">Refresh status</button>
+    <p><strong>Privacy</strong> · No audio or video is recorded. The plugin keeps timing and coded identifiers in server memory temporarily. No test data is sent to GitHub. Only share the downloaded file privately.</p>
     <script>
       (function () {
         const page = document.querySelector('#imnitaCastingPage');
         const get = id => page.querySelector('#cap' + id);
         const plugin = '01a2a091-9cb7-7c55-93d4-e8a71b12e0c9';
-        const error = () => get('Status').textContent = 'Request failed. Check admin access, capture state, version and duplicate installations.';
-        async function run(op) {
-          const read = op === 'status' || op === 'export';
-          const label = op === 'start' ? get('Name').value : get('Action').value;
-          const url = ApiClient.getUrl('ImnitaCasting' + (read ? '' : '/' + op + '/' + label));
-          const data = await ApiClient.ajax({ type: read ? 'GET' : 'POST', url, dataType: 'json' });
-          get('Status').textContent = (data.Active ? 'Recording ' : 'Stopped ') + data.Name + ' · ' + data.Count + ' events · ' + data.Dropped + ' dropped';
-          if (op === 'export' && !data.Active && data.Name) {
-            const link = document.createElement('a');
-            link.href = URL.createObjectURL(new Blob([JSON.stringify(data,null,2)], {type:'application/json'}));
-            link.download = 'imnita-' + data.Name + '.json';
-            link.click();
-            setTimeout(() => URL.revokeObjectURL(link.href), 5000);
-          } else if (op === 'export') get('Status').textContent = 'Stop a capture before exporting.';
+        const steps = [
+          ['play','Start the video in Moonfin. When playback begins, tap below.','Playback started'],
+          ['pause','Let it play for 30 seconds, then pause in Moonfin.','I paused it'],
+          ['resume','Wait 60 seconds, then resume playback.','I resumed it'],
+          ['seek','Jump ahead five minutes if the video is long enough. Otherwise finish the test.','I skipped ahead'],
+          ['stop','Stop playback in Moonfin.','I stopped playback']
+        ];
+        const names = { native:'Phone or tablet', cast:'Google Cast', download:'Download', concurrent:'Two streams' };
+        let busy = false, visible = true, minutes = 5, timer;
+        function render(data) {
+          const live = data.Active, done = !live && !!data.Name;
+          get('Setup').hidden = live || done;
+          get('Live').hidden = !live;
+          get('Done').hidden = !done;
+          const step = steps[data.Step];
+          get('Mark').hidden = !step || data.Name === 'download';
+          if (step) get('Mark').textContent = step[2];
+          get('Status').textContent = data.Name ? (live ? 'Recording' : 'Finished') + ' · ' + names[data.Name] + ' · ' + data.Count + ' events' : 'Ready · ' + minutes + ' minute limit';
+          get('Guide').textContent = live ? (data.Name === 'download' ? 'Download a video, then finish the test.' :
+            step ? step[1] : 'All actions marked. Finish the test now.') :
+            done ? 'Download the file now. Results expire automatically.' : 'For your first test, play a video on your phone without casting.';
+          if (done) {
+            const count = data.Events.filter(e => e.Action === 'direct' || e.Action === 'hls').length;
+            get('Summary').textContent = (count ? 'Video requests observed: ' + count + '.' : 'No video requests detected. This result is still useful.') +
+              (data.Dropped ? ' Event limit reached. Try a shorter test.' : '');
+          }
+          clearInterval(timer);
+          if (live && visible && page.isConnected) timer = setInterval(() => run('status'), 5000);
         }
-        page.addEventListener('pageshow', () => {
-          ApiClient.getPluginConfiguration(plugin).then(c => get('Minutes').value = c.Minutes).catch(error);
-          run('status').catch(error);
-        });
-        page.querySelectorAll('[data-op]').forEach(b => b.onclick = () => run(b.dataset.op).catch(error));
+        async function run(op) {
+          if (busy) return;
+          busy = true;
+          try {
+            if (op === 'clear' && !window.confirm('Remove this test from server memory? Downloaded files will stay on your device.')) return;
+            if (op !== 'status') get('Message').textContent = '';
+            const read = op === 'status' || op === 'export';
+            const label = op === 'start' ? get('Name').value : op === 'mark' ? get('Mark').dataset.action : 'test';
+            const url = ApiClient.getUrl('ImnitaCasting' + (read ? '' : '/' + op + '/' + label));
+            const data = await ApiClient.ajax({ type: read ? 'GET' : 'POST', url, dataType: 'json' });
+            get('Mark').dataset.action = steps[data.Step] ? steps[data.Step][0] : '';
+            render(data);
+            if (op === 'export' && !data.Active && data.Name) {
+              const link = document.createElement('a');
+              link.href = URL.createObjectURL(new Blob([JSON.stringify(data,null,2)], {type:'application/json'}));
+              link.download = 'imnita-' + data.Name + '.json';
+              link.click();
+              setTimeout(() => URL.revokeObjectURL(link.href), 5000);
+            }
+          } catch { get('Message').textContent = 'Could not update the test. Check your administrator login and refresh status.'; }
+          finally { busy = false; }
+        }
+        async function load() {
+          try {
+            const c = await ApiClient.getPluginConfiguration(plugin);
+            get('Minutes').value = minutes = c.Minutes;
+          } catch { get('Message').textContent = 'Could not read the saved time limit.'; }
+          await run('status');
+        }
+        page.addEventListener('pageshow', () => { visible = true; load(); });
+        page.addEventListener('pagehide', () => { visible = false; clearInterval(timer); });
+        page.querySelectorAll('[data-op]').forEach(b => b.onclick = () => run(b.dataset.op));
         get('Save').onclick = async () => {
           if (!get('Minutes').reportValidity()) return;
           try {
             const c = await ApiClient.getPluginConfiguration(plugin);
             c.Minutes = Number(get('Minutes').value);
             await ApiClient.updatePluginConfiguration(plugin,c);
-            get('Status').textContent = 'Saved for the next capture.';
-          } catch { error(); }
+            await load();
+            get('Message').textContent = 'Time limit saved.';
+          } catch { get('Message').textContent = 'Could not save the time limit.'; }
         };
+        load();
       })();
     </script>
   </div></div>
