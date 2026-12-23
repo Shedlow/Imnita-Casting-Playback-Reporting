@@ -4,28 +4,12 @@
     "overview": "Report inferred Moonfin Google Cast playback.",
     "versions": [
       {
-        "version": "0.2.3.0",
-        "timestamp": "2026-12-23T05:20:42Z",
-        "sourceUrl": "https://github.com/Shedlow/Imnita-Casting-Playback-Reporting/releases/download/v0.2.3.0/Imnita.CastingPlaybackReporting-0.2.3.0.zip",
-        "checksum": "07cc88c472fa13f70ea50d0a55d337a7",
+        "sourceUrl": "https://github.com/Shedlow/Imnita-Casting-Playback-Reporting/releases/download/v0.2.4.0/Imnita.CastingPlaybackReporting-0.2.4.0.zip",
+        "changelog": "Fixes NotSupported on Linux Docker. Tested upgrade from 0.2.3.0 without uninstalling. Back up settings before upgrading and restart Jellyfin when convenient.",
         "targetAbi": "12.4.0.0",
-        "changelog": "Fix false recovery after seeks and long pauses, preserve the original retry window and coordinate dashboard updates. Back up settings before upgrading."
-      },
-      {
-        "version": "0.2.2.0",
-        "sourceUrl": "https://github.com/Shedlow/Imnita-Casting-Playback-Reporting/releases/download/v0.2.2.0/Imnita.CastingPlaybackReporting-0.2.2.0.zip",
-        "targetAbi": "12.4.0.0",
-        "changelog": "Optional 720p smart display retry for stalled Cast starts. First attempt unchanged. Back up settings before upgrading. Restore previous package and matching settings offline for rollback.",
-        "checksum": "c2bfa45cd41e1fe21424d0eb9ecd46fc",
-        "timestamp": "2026-12-23T05:00:18Z"
-      },
-      {
-        "checksum": "3b5cf2e35b562a141a78349abfcb19f3",
-        "changelog": "Opt-in admin dashboard labels and Google Cast quality modes. Original quality first can recover on retry. Back up configuration before upgrading. To roll back restore the prior package and matching settings offline.",
-        "version": "0.2.1.0",
-        "sourceUrl": "https://github.com/Shedlow/Imnita-Casting-Playback-Reporting/releases/download/v0.2.1.0/Imnita.CastingPlaybackReporting-0.2.1.0.zip",
-        "timestamp": "2026-12-23T04:47:57Z",
-        "targetAbi": "12.4.0.0"
+        "timestamp": "2026-12-23T05:41:28Z",
+        "version": "0.2.4.0",
+        "checksum": "7f820de2c99a47bc4100da97e938b79f"
       },
       {
         "checksum": "589114b3cb2c34928d9e9d44f5649a2f",
