@@ -4,6 +4,14 @@
     "overview": "Report inferred Moonfin Google Cast playback.",
     "versions": [
       {
+        "version": "0.2.2.0",
+        "sourceUrl": "https://github.com/Shedlow/Imnita-Casting-Playback-Reporting/releases/download/v0.2.2.0/Imnita.CastingPlaybackReporting-0.2.2.0.zip",
+        "targetAbi": "12.4.0.0",
+        "changelog": "Optional 720p smart display retry for stalled Cast starts. First attempt unchanged. Back up settings before upgrading. Restore previous package and matching settings offline for rollback.",
+        "checksum": "c2bfa45cd41e1fe21424d0eb9ecd46fc",
+        "timestamp": "2026-12-23T05:00:18Z"
+      },
+      {
         "checksum": "3b5cf2e35b562a141a78349abfcb19f3",
         "changelog": "Opt-in admin dashboard labels and Google Cast quality modes. Original quality first can recover on retry. Back up configuration before upgrading. To roll back restore the prior package and matching settings offline.",
         "version": "0.2.1.0",
