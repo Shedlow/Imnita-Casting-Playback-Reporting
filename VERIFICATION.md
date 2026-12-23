@@ -34,3 +34,7 @@ The integration test used a synthetic Moonfin sender, test users, locally genera
 - The label was absent before the grace period and visible on the existing admin dashboard row afterwards. NowPlayingItem remained empty. A device-filtered admin request and a non-admin request did not receive the label.
 - With a connected admin WebSocket using keep-alives, the label appeared and was cleared on natural expiry. The REST result also cleared. An earlier simulated connection without keep-alives was dropped by Jellyfin after 60 seconds.
 - The embedded settings script was exercised against the server with simulated DOM controls. All four modes and the independent checkbox saved correctly. The browser layout and physical device behavior remain unverified for this version.
+
+## 0.2.2.0 smart display retry
+
+Updated from 0.2.1.0 by the local Update Plugins task. All 18 automated checks passed. The settings page script saved all five modes through the real API using simulated form controls. A synthetic 1080p H.264 High 10 level 5 source with 5.1 FLAC was negotiated using a Moonfin-shaped Cast profile. With smart display retry enabled, the first request retained its existing constraints. After one completed segment and a nine-second wait, a matching new request disabled stream copying. FFprobe confirmed 1280x720, 8-bit H.264 High level 4.1, 24 fps and AAC-LC stereo. The original frame rate was below the 30 fps ceiling. The plugin does not know the receiver model. Tests on physical devices are still required.

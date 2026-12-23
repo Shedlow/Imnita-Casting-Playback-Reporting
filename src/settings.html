@@ -10,10 +10,11 @@
       <select id="capCompatible" aria-label="Google Cast quality" style="font:inherit;padding:.6em;width:100%;border-radius:.3em">
         <option value="0">Keep Moonfin settings</option>
         <option value="1">Original quality first · recover on retry</option>
+        <option value="4">Original quality first · 720p smart display retry</option>
         <option value="2">Compatible up to 1080p · recover on retry</option>
         <option value="3">Always re-encode up to 1080p</option>
       </select>
-      <p>For a mix of TVs and smart displays, choose Original quality first. If playback fails after the first video segment, wait 8 seconds and cast the same video again within two minutes. Jellyfin can try a fresh H.264 and stereo AAC encode on that retry.</p>
+      <p>For a mix of TVs and smart displays, choose the 720p smart display retry. It keeps the first attempt unchanged and requests up to 720p at 30 fps only on a qualifying retry. Other recovery modes target up to 1080p. If playback fails after the first video segment, wait 8 seconds and cast the same video again within two minutes. Jellyfin can try a fresh H.264 and stereo AAC encode on that retry.</p>
       <p>Compatible prefers H.264 and stereo AAC from the start. Always re-encode uses more server resources. These settings cover all recognized Moonfin Cast receivers, including Shield TV. The plugin adds no bitrate limit. Your Moonfin and server limits still apply.</p>
       <button type="button" is="emby-button" class="raised button-submit block" id="capApply">Save settings</button>
       <p id="capSaved" role="status"></p>

@@ -25,7 +25,8 @@ This only covers matching authenticated Moonfin Chromecast negotiations and CrKe
 | Mode | What happens |
 | --- | --- |
 | Keep Moonfin settings | Leave negotiation unchanged. |
-| Original quality first | Keep the initial request intact. Try a fresh encode on a qualifying retry. Recommended for mixed receivers. |
+| Original quality first | Keep the initial request intact. Try a fresh encode on a qualifying retry. Target up to 1080p on recovery. |
+| Original quality first · 720p smart display retry | Leave the first attempt alone. For a qualifying retry, request up to 1280×720 at 30 fps with H.264 and AAC stereo. Recommended for a mix of TVs and smart displays such as the [Nest Hub Max](https://developers.google.com/cast/docs/media#nest_hub_max). |
 | Compatible up to 1080p | Prefer H.264 and AAC stereo from the first request, retaining compatible streams where possible. Also enables retry recovery. |
 | Always re-encode | Request a fresh H.264/AAC encode even for compatible video. Higher server load and possible quality loss. |
 

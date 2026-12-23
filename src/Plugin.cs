@@ -33,7 +33,7 @@ public sealed class Plugin : BasePlugin<Preferences>, IHasWebPages
     internal static bool Supported;
     internal static bool Reporting => Supported && !Conflict && Current?.Configuration is { Schema: 1, DashboardLabels: true };
     internal static int Mode => Supported && !Conflict && Current?.Configuration is { Schema: 1 } c ? c.CastMode : 0;
-    internal static bool Tracking => Reporting || Mode is 1 or 2;
+    internal static bool Tracking => Reporting || Mode is 1 or 2 or 4;
     internal static bool Conflict => AppDomain.CurrentDomain.GetData(typeof(Plugin).FullName!) is not 1;
 
     public Plugin(IApplicationPaths paths, IXmlSerializer xml, ILogger<Plugin> log) : base(paths, xml)
@@ -46,7 +46,7 @@ public sealed class Plugin : BasePlugin<Preferences>, IHasWebPages
 
     public override void UpdateConfiguration(BasePluginConfiguration configuration)
     {
-        if (Conflict || Configuration.Schema != 1 || configuration is not Preferences { Schema: 1, CastMode: >= 0 and <= 3, Minutes: >= 1 and <= 15 })
+        if (Conflict || Configuration.Schema != 1 || configuration is not Preferences { Schema: 1, CastMode: >= 0 and <= 4, Minutes: >= 1 and <= 15 })
             throw new InvalidOperationException("Check plugin copies, schema and duration (1–15 minutes).");
         var previous = Configuration;
         try { base.UpdateConfiguration(configuration); }

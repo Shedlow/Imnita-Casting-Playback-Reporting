@@ -51,8 +51,8 @@ public sealed class Negotiation(CastLedger ledger, IDeviceManager devices, ISess
                                 account.HasPermission(PermissionKind.EnableAudioPlaybackTranscoding) &&
                                 library.GetItemById<Video>(item, account) != null)
                             {
-                                var force = mode == 3 || (mode is 1 or 2 && ledger.Retry(sender));
-                                if ((force || mode == 2) && Constrain(body.DeviceProfile) && force)
+                                var force = mode == 3 || (mode is 1 or 2 or 4 && ledger.Retry(sender));
+                                if ((force || mode == 2) && Constrain(body.DeviceProfile, mode == 4) && force)
                                 {
                                     foreach (var key in new[] { "enableDirectPlay", "enableDirectStream", "allowVideoStreamCopy", "allowAudioStreamCopy" })
                                         context.ActionArguments[key] = false;
@@ -79,7 +79,7 @@ public sealed class Negotiation(CastLedger ledger, IDeviceManager devices, ISess
     internal static bool Moonfin(string? name) => name?.StartsWith("Moonfin", StringComparison.OrdinalIgnoreCase) == true;
 
     // Only modify the model-bound request profile. Preserve the sender's bitrate and stricter limits.
-    internal static bool Constrain(DeviceProfile profile)
+    internal static bool Constrain(DeviceProfile profile, bool smartDisplay)
     {
         var hls = profile.TranscodingProfiles.FirstOrDefault(t => t.Type == DlnaProfileType.Video &&
             t.Protocol == MediaStreamProtocol.hls && t.VideoCodec == "h264" && t.AudioCodec.Split(',').Contains("aac"));
@@ -96,9 +96,12 @@ public sealed class Negotiation(CastLedger ledger, IDeviceManager devices, ISess
         var limits = new CodecProfile
         {
             Type = CodecType.Video, Codec = "h264",
-            Conditions = [Max(ProfileConditionValue.Width,"1920"), Max(ProfileConditionValue.Height,"1080"),
+            Conditions = [Max(ProfileConditionValue.Width, smartDisplay ? "1280" : "1920"),
+                Max(ProfileConditionValue.Height, smartDisplay ? "720" : "1080"),
                 Max(ProfileConditionValue.VideoBitDepth,"8"), Max(ProfileConditionValue.VideoLevel,"41")]
         };
+        if (smartDisplay)
+            limits.Conditions = [.. limits.Conditions, Max(ProfileConditionValue.VideoFramerate, "30")];
         var stereo = new CodecProfile { Type = CodecType.VideoAudio, Codec = "aac",
             Conditions = [Max(ProfileConditionValue.AudioChannels,"2")] };
         CodecProfile[] codecs = [.. profile.CodecProfiles, limits, stereo];
