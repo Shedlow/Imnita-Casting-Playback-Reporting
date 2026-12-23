@@ -4,6 +4,14 @@
     "overview": "Report inferred Moonfin Google Cast playback.",
     "versions": [
       {
+        "changelog": "Opt in to artwork and title details for inferred Cast cards. Keep working smart display recovery for quick recasts of the same movie within two minutes. Back up settings before upgrading.",
+        "targetAbi": "12.4.0.0",
+        "checksum": "9f1a8acb431effe53bda3df88b642755",
+        "version": "0.2.5.0",
+        "sourceUrl": "https://github.com/Shedlow/Imnita-Casting-Playback-Reporting/releases/download/v0.2.5.0/Imnita.CastingPlaybackReporting-0.2.5.0.zip",
+        "timestamp": "2026-12-23T06:31:30Z"
+      },
+      {
         "sourceUrl": "https://github.com/Shedlow/Imnita-Casting-Playback-Reporting/releases/download/v0.2.4.0/Imnita.CastingPlaybackReporting-0.2.4.0.zip",
         "changelog": "Fixes NotSupported on Linux Docker. Tested upgrade from 0.2.3.0 without uninstalling. Back up settings before upgrading and restart Jellyfin when convenient.",
         "targetAbi": "12.4.0.0",
@@ -23,6 +31,7 @@
     "owner": "Shedlow",
     "name": "Imnita Casting Playback Reporting",
     "category": "General",
-    "description": "Optional dashboard labels, Cast playback compatibility and private diagnostics for Jellyfin 12.4."
+    "description": "Optional dashboard labels, Cast playback compatibility and private diagnostics for Jellyfin 12.4.",
+    "imageUrl": "https://raw.githubusercontent.com/Shedlow/Imnita-Casting-Playback-Reporting/main/imnita-casting.png"
   }
 ]
