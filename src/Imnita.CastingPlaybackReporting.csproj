@@ -2,7 +2,7 @@
   <PropertyGroup>
     <JellyfinDir Condition="'$(JellyfinDir)' == ''">$(MSBuildThisFileDirectory)../dist/linuxref</JellyfinDir>
     <TargetFramework>net10.0</TargetFramework>
-    <Version>0.2.4.0</Version>
+    <Version>0.2.5.0</Version>
     <AssemblyVersion>$(Version)</AssemblyVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>

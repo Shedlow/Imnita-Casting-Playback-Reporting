@@ -1,6 +1,8 @@
 # Imnita Casting Playback Reporting
 
-A Jellyfin 12.4 server plugin for Moonfin Google Cast. This preview adds opt-in administrator dashboard labels and playback compatibility options. Both are off by default. Private diagnostics work independently.
+<img src="imnita-casting.png" alt="Imnita emblem with a wireless Cast display" width="320">
+
+A Jellyfin 12.4 server plugin for Moonfin Google Cast. This preview adds optional admin dashboard cards and playback compatibility settings. Both are off by default. Private diagnostics work independently.
 
 ## Install or update
 
@@ -20,6 +22,10 @@ Already using the feed? Back up your plugin configuration, run **Scheduled Tasks
 
 Enable **Show inferred casts** to add “Cast inferred” and the title to an existing idle Moonfin device. The label appears after at least 10 seconds, three advancing completed HLS segments across at least three seconds and a matching server-issued playback ID. It expires about 75 seconds after the last advance. Real playback takes precedence. There is no simulated playback, watch progress or receiver control.
 
+For a richer Devices card, also enable **Show artwork and title details on inferred casts**. This preview displays library artwork, year or episode details and runtime when available. It can retain the card while the phone disconnects if Cast segments keep arriving and Jellyfin can still verify the same login. Logging out ends that association.
+
+“Position unknown” means the receiver has no confirmed playhead in Jellyfin. The stock player clock can show **0:00** even after a seek. The info panel may be empty when Jellyfin has no matching live transcode. Remote controls are hidden on inferred cards.
+
 This only covers matching authenticated Moonfin Chromecast negotiations and CrKey HLS traffic. Missing IDs, direct files, an ambiguous sender, a long pause or a buffered stream can leave the card unlabeled. The plugin edits copies sent to administrators on the dashboard-shaped sessions query and the Sessions WebSocket, so other admin clients consuming these can see the label too. An idle card can linger until refresh. Third-party listener replacements and other Jellyfin versions are unsupported.
 
 ## Google Cast quality
@@ -28,11 +34,13 @@ This only covers matching authenticated Moonfin Chromecast negotiations and CrKe
 | --- | --- |
 | Keep Moonfin settings | Leave negotiation unchanged. |
 | Original quality first | Keep the initial request intact. Try a fresh encode on a qualifying retry. Target up to 1080p on recovery. |
-| Original quality first · 720p smart display retry | Leave the first attempt alone. For a qualifying retry, request up to 1280×720 at 30 fps with H.264 and AAC stereo. Recommended for a mix of TVs and smart displays such as the [Nest Hub Max](https://developers.google.com/cast/docs/media#nest_hub_max). |
+| Original quality first · 720p smart display retry | Leave the initial request alone. For a qualifying retry, request up to 1280×720 at 30 fps with H.264 and AAC stereo. Reuse a working fallback on quick recasts. Recommended for a mix of TVs and smart displays such as the [Nest Hub Max](https://developers.google.com/cast/docs/media#nest_hub_max). |
 | Compatible up to 1080p | Prefer H.264 and AAC stereo from the first request, retaining compatible streams where possible. Also enables retry recovery. |
 | Always re-encode | Request a fresh H.264/AAC encode even for compatible video. Higher server load and possible quality loss. |
 
 If the first HLS segment completes but no more arrive, wait at least eight seconds and cast the same item again within two minutes. A new matching negotiation from that same sender can request a fresh encode once. This is a heuristic. It cannot detect the receiver’s error message, restart casting, fix a failure before the first segment or distinguish switching receivers mid-test. Server permissions, available encoders, client support and existing bandwidth limits still apply. Restore your usual Moonfin bitrate after any low-bitrate test.
+
+In smart display mode, three advancing segments over at least three seconds on a recovery stream let the same user, phone and login recast that video with the same fallback. This lasts two minutes after the last qualifying segment. Repeated requests alone cannot extend it. **If you switch receivers with that phone and video, wait two minutes after stopping to regain original quality.**
 
 The compatibility options apply to all qualifying Moonfin Cast receivers. There is no reliable model identifier in the profile. They add no fixed bitrate ceiling. Depending on mode, the plugin retains up to 512 negotiation records in memory, with user, session, device, item, media source and play identifiers for matching. They age out after ten minutes of inactivity or twelve hours total. They are separate from diagnostic exports and never uploaded.
 

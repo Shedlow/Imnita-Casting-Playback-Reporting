@@ -2,6 +2,16 @@
 
 Reference server [12.4](https://github.com/jellyfin/jellyfin/tree/83d0d0e7f76e23e2e085c8ff67d28b772d35967d) and [Web](https://github.com/jellyfin/jellyfin-web/tree/0a580ce8df89282dfd120b6d5efb8e106da23bd5). Package target Jellyfin.Controller 12.4.0, .NET 10.
 
+## Preview 0.2.5.0
+
+All 45 automated checks passed. The labs used generated media, simulated Moonfin negotiations and Cast HLS requests. These tests do not measure decoder behaviour on physical receivers.
+
+- Upgraded 0.2.4.0 through a local catalog in the Linux amd64 Jellyfin 12.4 Docker image. Confirmed Active status after container restart and compared the installed assembly and image endpoint against the local DLL and transparent PNG by SHA-256.
+- Simulated a first segment stall, a retry after eight seconds, sustained delivery and two quick recasts. The original request retained its 1920-pixel width limit. FFprobe found 1280×720 H.264 with two-channel AAC on the recovery and the next cast. A normal playback request kept its original profile.
+- Checked the richer card over the admin sessions API and WebSocket. The sample item included a title, runtime and retrievable image. No seek controls, queue, asserted playhead or changed watch history were observed. Filtered and non-admin requests omitted the inferred playback.
+- The card survived a sender disconnect and a fresh dashboard query. The stock web interface displayed 0:00 for missing position and the info panel could be empty. The tests did not verify live hardware transcode statistics.
+- On Windows and Linux, logging out cleared the inferred card. Signing back in and casting the same item immediately produced a single new card. On Linux, native playback took priority and its stop left no stale title. On both platforms the card expired after delivery stopped.
+
 ## Disposable Windows server
 
 - Installed private rehearsal version 1.0.0.0 through the catalog API from a loopback repository. Restarted and verified the plugin page resource and default settings.

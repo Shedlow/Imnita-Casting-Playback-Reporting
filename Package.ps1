@@ -43,7 +43,9 @@ $release = @{
   checksum=(Get-FileHash "dist/$zip" -Algorithm MD5).Hash.ToLowerInvariant()
   timestamp=[datetime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ')
 }
+Copy-Item -LiteralPath 'imnita-casting.png' -Destination 'dist/imnita-casting.png'
 $plugin = @{
+  imageUrl=[uri]::new($Feed,'imnita-casting.png').AbsoluteUri
   guid='01a2a091-9cb7-7c55-93d4-e8a71b12e0c9'
   name='Imnita Casting Playback Reporting'
   description='Optional dashboard labels, Cast playback compatibility and private diagnostics.'

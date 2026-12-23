@@ -21,6 +21,7 @@ public sealed class Negotiation(CastLedger ledger, IDeviceManager devices, ISess
     public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
     {
         Sender? sender = null;
+        var smartRetry = false;
         try
         {
             if ((Plugin.Reporting || Plugin.Mode > 0) && context.Controller is MediaInfoController &&
@@ -41,7 +42,7 @@ public sealed class Negotiation(CastLedger ledger, IDeviceManager devices, ISess
                     if (record?.UserId == user && record.DeviceId == device && Moonfin(record.AppName) &&
                         session != null && Moonfin(session.Client) && !string.IsNullOrEmpty(session.Id))
                     {
-                        sender = new(user, device, session.Id, item);
+                        sender = new(user, device, session.Id, item, record.Id);
                         if (Plugin.Mode > 0 && body.EnableTranscoding != false &&
                             (!context.ActionArguments.TryGetValue("enableTranscoding", out var enabled) || !Equals(enabled, false)))
                         {
@@ -51,11 +52,12 @@ public sealed class Negotiation(CastLedger ledger, IDeviceManager devices, ISess
                                 account.HasPermission(PermissionKind.EnableAudioPlaybackTranscoding) &&
                                 library.GetItemById<Video>(item, account) != null)
                             {
-                                var force = mode == 3 || (mode is 1 or 2 or 4 && ledger.Retry(sender));
+                                var force = mode == 3 || (mode is 1 or 2 or 4 && ledger.Retry(sender, mode == 4));
                                 if ((force || mode == 2) && Constrain(body.DeviceProfile, mode == 4) && force)
                                 {
                                     foreach (var key in new[] { "enableDirectPlay", "enableDirectStream", "allowVideoStreamCopy", "allowAudioStreamCopy" })
                                         context.ActionArguments[key] = false;
+                                    smartRetry = mode == 4;
                                 }
                             }
                         }
@@ -71,7 +73,7 @@ public sealed class Negotiation(CastLedger ledger, IDeviceManager devices, ISess
                 result.Result is ObjectResult { StatusCode: null or 200, Value: PlaybackInfoResponse info } &&
                 info.ErrorCode == null && Guid.TryParse(info.PlaySessionId, out var play))
                 ledger.Negotiate(play, sender, info.MediaSources.Select(s => s.Id)
-                    .Where(id => !string.IsNullOrWhiteSpace(id)).ToArray());
+                    .Where(id => !string.IsNullOrWhiteSpace(id)).ToArray(), smartRetry);
         }
         catch (Exception) { /* Observation must never break negotiation. */ }
     }

@@ -6,6 +6,8 @@
       <h3>Dashboard reporting</h3>
       <label><input type="checkbox" id="capLabels"> Show inferred casts in Dashboard → Devices</label>
       <p>Adds a title to the idle Moonfin device after sustained Cast streaming. Only administrators see the label. It clears after about 75 seconds without new segments. Playback progress and watch history stay unchanged.</p>
+      <label><input type="checkbox" id="capRich"> Show artwork and title details on inferred casts</label>
+      <p>Preview · Adds library artwork, year or episode details and runtime to the Devices card. Jellyfin shows 0:00 for an unknown position. The info panel may be empty. Remote controls are hidden on inferred cards.</p>
       <h3>Playback quality</h3>
       <select id="capCompatible" aria-label="Google Cast quality" style="font:inherit;padding:.6em;width:100%;border-radius:.3em">
         <option value="0">Keep Moonfin settings</option>
@@ -14,7 +16,8 @@
         <option value="2">Compatible up to 1080p · recover on retry</option>
         <option value="3">Always re-encode up to 1080p</option>
       </select>
-      <p>For a mix of TVs and smart displays, choose the 720p smart display retry. It keeps the first attempt unchanged and requests up to 720p at 30 fps only on a qualifying retry. Other recovery modes target up to 1080p. If playback fails after the first video segment, wait 8 seconds and cast the same video again within two minutes. Jellyfin can try a fresh H.264 and stereo AAC encode on that retry.</p>
+      <p>For TVs and smart displays, choose the 720p smart display retry. If the first attempt stalls after one video segment, wait 8 seconds and cast the same video again within two minutes. Jellyfin can try H.264 and stereo AAC at up to 720p and 30 fps. Other recovery modes target up to 1080p.</p>
+      <p>After a working 720p retry, the same phone and account can recast that video at 720p for two minutes after the last advancing segment. When switching to a different TV, wait two minutes for original quality. Moonfin does not identify the receiver reliably.</p>
       <p>Compatible prefers H.264 and stereo AAC from the start. Always re-encode uses more server resources. These settings cover all recognized Moonfin Cast receivers, including Shield TV. The plugin adds no bitrate limit. Your Moonfin and server limits still apply.</p>
       <button type="button" is="emby-button" class="raised button-submit block" id="capApply">Save settings</button>
       <p id="capSaved" role="status"></p>
@@ -116,6 +119,8 @@
             const c = await ApiClient.getPluginConfiguration(plugin);
             get('Minutes').value = minutes = c.Minutes;
             get('Labels').checked = !!c.DashboardLabels;
+            get('Rich').checked = !!c.RichCards;
+            get('Rich').disabled = !c.DashboardLabels || c.IntegrationAvailable === false;
             if (c.IntegrationAvailable === false) {
               get('Apply').disabled = true;
               get('Saved').textContent = 'Integration unavailable. Check Jellyfin 12.4 and other session plugins.';
@@ -127,10 +132,12 @@
         page.addEventListener('pageshow', () => { visible = true; load(); });
         page.addEventListener('pagehide', () => { visible = false; clearInterval(timer); });
         page.querySelectorAll('[data-op]').forEach(b => b.onclick = () => run(b.dataset.op));
+        get('Labels').onchange = () => { get('Rich').disabled = !get('Labels').checked || get('Apply').disabled; };
         get('Apply').onclick = async () => {
           try {
             const c = await ApiClient.getPluginConfiguration(plugin);
             c.DashboardLabels = get('Labels').checked;
+            c.RichCards = get('Rich').checked;
             c.CastMode = Number(get('Compatible').value);
             await ApiClient.updatePluginConfiguration(plugin,c);
             get('Saved').textContent = 'Settings saved. No restart needed.';

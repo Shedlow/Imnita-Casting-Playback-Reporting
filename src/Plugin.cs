@@ -17,6 +17,7 @@ namespace Imnita.CastingPlaybackReporting;
 public sealed class Preferences : BasePluginConfiguration
 {
     public bool DashboardLabels { get; set; }
+    public bool RichCards { get; set; }
     public int CastMode { get; set; }
     [System.Xml.Serialization.XmlIgnore]
     public bool IntegrationAvailable => Plugin.Supported && !Plugin.Conflict;
@@ -32,6 +33,7 @@ public sealed class Plugin : BasePlugin<Preferences>, IHasWebPages
     internal static Plugin? Current;
     internal static bool Supported;
     internal static bool Reporting => Supported && !Conflict && Current?.Configuration is { Schema: 1, DashboardLabels: true };
+    internal static bool RichCards => Reporting && Current?.Configuration.RichCards == true;
     internal static int Mode => Supported && !Conflict && Current?.Configuration is { Schema: 1 } c ? c.CastMode : 0;
     internal static bool Tracking => Reporting || Mode is 1 or 2 or 4;
     internal static bool Conflict => AppDomain.CurrentDomain.GetData(typeof(Plugin).FullName!) is not 1;

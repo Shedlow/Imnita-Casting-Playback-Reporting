@@ -1,14 +1,21 @@
 using Jellyfin.Api.Controllers;
 using Jellyfin.Api.WebSocketListeners;
 using Jellyfin.Data;
+using Jellyfin.Data.Queries;
 using Jellyfin.Database.Implementations.Enums;
+using MediaBrowser.Controller;
+using MediaBrowser.Controller.Devices;
+using MediaBrowser.Controller.Drawing;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.TV;
 using MediaBrowser.Controller.Library;
+using MediaBrowser.Controller.MediaEncoding;
 using MediaBrowser.Controller.Net;
 using MediaBrowser.Controller.Session;
 using MediaBrowser.Model.Dto;
+using MediaBrowser.Model.Entities;
 using MediaBrowser.Model.Library;
+using MediaBrowser.Model.Session;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.AspNetCore.Mvc.Filters;
@@ -16,39 +23,71 @@ using Microsoft.Extensions.Logging;
 
 namespace Imnita.CastingPlaybackReporting;
 
-public sealed class Dashboard(CastLedger ledger, IUserManager users, ILibraryManager library)
+public sealed class Dashboard(CastLedger ledger, IUserManager users, ILibraryManager library,
+    IImageProcessor images, IDeviceManager devices, ITranscodeManager jobs,
+    ISessionManager sessions, IServerApplicationHost host)
 {
-    public bool IsAdmin(Guid id) => users.GetUserById(id)?.HasPermission(PermissionKind.IsAdministrator) == true;
+    public sealed record Shown(CastLedger.Stream Stream, SessionInfoDto Idle);
+    public bool IsAdmin(Guid id) => users.GetUserById(id) is { } u &&
+        !u.HasPermission(PermissionKind.IsDisabled) && u.HasPermission(PermissionKind.IsAdministrator);
 
-    public SessionInfoDto[] Project(SessionInfoDto[] input, Dictionary<string, SessionInfoDto>? previous = null)
+    public SessionInfoDto[] Project(SessionInfoDto[] input, Guid viewer, Dictionary<string, Shown>? previous = null)
     {
-        var candidates = Plugin.Reporting ? ledger.Snapshot() : [];
+        var candidates = Plugin.Reporting ? ledger.Streams() : [];
         if (candidates.Length == 0 && previous is not { Count: > 0 }) return input;
         var output = input.ToList();
         var now = DateTime.UtcNow;
         var active = new HashSet<string>();
-        foreach (var candidate in candidates)
+        var rich = Plugin.RichCards;
+        foreach (var stream in candidates)
         {
-            var matches = input.Where(s => s.DeviceId == candidate.Device).ToArray();
-            if (matches.Length != 1) continue;
-            var session = matches[0];
+            var candidate = stream.Sender;
+            var matches = input.Where(s => string.Equals(s.DeviceId, candidate.Device, StringComparison.OrdinalIgnoreCase)).ToArray();
+            if (matches.Length > 1) continue;
+            var user = users.GetUserById(candidate.User);
+            if (user == null || user.HasPermission(PermissionKind.IsDisabled)) continue;
+            // Revalidate the exact login that negotiated the cast, including after logout.
+            var registration = devices.GetDevices(new DeviceQuery { DeviceId = candidate.Device, UserId = candidate.User })
+                .Items.FirstOrDefault(d => d.Id == candidate.Registration && Negotiation.Moonfin(d.AppName));
+            if (registration == null) continue;
+            var session = matches.SingleOrDefault();
+            var holding = session == null;
+            if (holding)
+            {
+                // A closed sender socket can remove the session even as the receiver
+                // fetches segments. Do not re-add sessions omitted by a server filter.
+                if (sessions.Sessions.Any(s => string.Equals(s.DeviceId, candidate.Device, StringComparison.OrdinalIgnoreCase)
+                    || (s.UserId == candidate.User && s.NowPlayingItem?.Id == candidate.Item))) continue;
+                if (previous != null && previous.TryGetValue(candidate.Device, out var prior) && prior.Stream == stream)
+                    session = prior.Idle;
+                else if (rich)
+                    session = new SessionInfoDto { Id = candidate.Session, DeviceId = candidate.Device,
+                        DeviceName = registration.DeviceName, Client = registration.AppName, ApplicationVersion = registration.AppVersion,
+                        ServerId = host.SystemId, UserId = user.Id, UserName = user.Username };
+            }
+            if (session == null || session.DeviceId != candidate.Device) continue;
             if (session.Id != candidate.Session || session.UserId != candidate.User ||
                 !Negotiation.Moonfin(session.Client) || session.NowPlayingItem != null ||
                 input.Any(s => s.UserId == candidate.User && s.NowPlayingItem?.Id == candidate.Item)) continue;
-            var user = users.GetUserById(candidate.User);
-            if (user == null || user.HasPermission(PermissionKind.IsDisabled)) continue;
             var item = library.GetItemById<Video>(candidate.Item, user);
             if (item == null || item.GetPlayAccess(user) != PlayAccess.Full) continue;
+            if (viewer != user.Id && library.GetItemById<Video>(candidate.Item, viewer) == null) continue;
             var title = item is Episode ep && ep.SeriesName != null && ep.ParentIndexNumber.HasValue && ep.IndexNumber.HasValue
                 ? $"{ep.SeriesName} S{ep.ParentIndexNumber:00}E{ep.IndexNumber:00}" : item.Name;
             var copy = Copy(session, now);
-            copy.DeviceName = $"{session.DeviceName} • Cast inferred • {title}";
-            output[Array.IndexOf(input, session)] = copy;
+            if (rich)
+            {
+                try { Decorate(copy, item, stream); }
+                catch (Exception) { copy = Copy(session, now); }
+            }
+            if (copy.NowPlayingItem == null) copy.DeviceName = $"{session.DeviceName} • Cast inferred • {title}";
+            if (holding) output.Add(copy);
+            else output[Array.IndexOf(input, session)] = copy;
             active.Add(candidate.Device);
             if (previous != null)
-                previous[candidate.Device] = new SessionInfoDto { Id = session.Id, DeviceId = session.DeviceId,
+                previous[candidate.Device] = new(stream, new SessionInfoDto { Id = session.Id, DeviceId = session.DeviceId,
                     DeviceName = session.DeviceName, Client = session.Client, ApplicationVersion = session.ApplicationVersion,
-                    UserId = session.UserId, UserName = session.UserName };
+                    ServerId = session.ServerId, UserId = session.UserId, UserName = session.UserName });
         }
 
         // Jellyfin Web merges by device. Omission alone leaves an inferred label cached.
@@ -57,12 +96,59 @@ public sealed class Dashboard(CastLedger ledger, IUserManager users, ILibraryMan
             foreach (var device in previous.Keys.Except(active).ToArray())
             {
                 var index = Array.FindIndex(input, s => s.DeviceId == device);
-                if (index < 0) output.Add(Copy(previous[device], now));
+                if (index < 0) output.Add(Copy(previous[device].Idle, now));
                 else if (input[index].NowPlayingItem == null) output[index] = Copy(input[index], now);
                 previous.Remove(device);
             }
         }
         return output.ToArray();
+    }
+
+    private void Decorate(SessionInfoDto copy, Video item, CastLedger.Stream stream)
+    {
+        var ep = item as Episode;
+        var display = new BaseItemDto
+        {
+            Id = item.Id, ServerId = copy.ServerId, Name = item.Name, Type = item.GetBaseItemKind(),
+            MediaType = item.MediaType, ProductionYear = item.ProductionYear, RunTimeTicks = item.RunTimeTicks,
+            SeriesName = ep?.SeriesName, ParentIndexNumber = ep?.ParentIndexNumber,
+            IndexNumber = ep?.IndexNumber, IndexNumberEnd = ep?.IndexNumberEnd, ImageTags = []
+        };
+        foreach (var type in new[] { ImageType.Backdrop, ImageType.Thumb, ImageType.Primary })
+        {
+            var image = item.GetImageInfo(type, 0);
+            if (image == null) continue;
+            var tag = images.GetImageCacheTag(item, image);
+            if (string.IsNullOrEmpty(tag)) continue;
+            if (type == ImageType.Backdrop) display.BackdropImageTags = [tag];
+            else display.ImageTags[type] = tag;
+        }
+
+        // The web client unconditionally renders a clock and reads PlayState on Info.
+        // No position or remote controls can be inferred from segment requests.
+        copy.NowPlayingItem = display;
+        copy.PlayState = new PlayerStateInfo();
+        copy.DeviceName = $"{copy.DeviceName} • Cast inferred • Position unknown";
+        copy.SupportsRemoteControl = copy.SupportsMediaControl = false;
+        copy.SupportedCommands = [];
+        copy.Capabilities = null;
+        copy.NowPlayingQueue = null;
+        copy.PlaylistItemId = null;
+        var info = copy.TranscodingInfo;
+        copy.TranscodingInfo = null;
+        if (info == null) return;
+        var job = jobs.GetTranscodingJob(stream.Play.ToString("N"));
+        if (job == null || job.HasExited || job.DeviceId != stream.Sender.Device ||
+            !Guid.TryParse(job.PlaySessionId, out var play) || play != stream.Play ||
+            !string.Equals(job.MediaSource?.Id, stream.Source, StringComparison.OrdinalIgnoreCase)) return;
+        copy.TranscodingInfo = new TranscodingInfo
+        {
+            VideoCodec = info.VideoCodec, AudioCodec = info.AudioCodec, AudioChannels = info.AudioChannels,
+            Container = info.Container, IsVideoDirect = info.IsVideoDirect, IsAudioDirect = info.IsAudioDirect,
+            Width = info.Width, Height = info.Height, Framerate = job.Framerate,
+            Bitrate = job.BitRate ?? info.Bitrate, TranscodeReasons = info.TranscodeReasons
+        };
+        if (!info.IsVideoDirect && !string.IsNullOrEmpty(info.VideoCodec)) copy.PlayState.PlayMethod = PlayMethod.Transcode;
     }
 
     private static SessionInfoDto Copy(SessionInfoDto s, DateTime now) => new()
@@ -92,7 +178,7 @@ public sealed class SessionResults(Dashboard dashboard) : IAsyncResultFilter
                 request.Query.Count == 1 && request.Query["activeWithinSeconds"].ToString() == "960" &&
                 context.Result is OkObjectResult { Value: IReadOnlyList<SessionInfoDto> data } ok &&
                 Observer.UserId(context.HttpContext.User, out var id) && dashboard.IsAdmin(id))
-                ok.Value = dashboard.Project(data.ToArray());
+                ok.Value = dashboard.Project(data.ToArray(), id);
         }
         catch (Exception) { /* Keep the stock authorized result. */ }
         await next();
@@ -103,9 +189,11 @@ public sealed class CastSessions : SessionInfoWebSocketListener
 {
     private readonly Dashboard dashboard;
     private readonly CastLedger ledger;
+    private readonly ISessionManager sessions;
     private readonly Timer timer;
-    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<IWebSocketConnection, Dictionary<string, SessionInfoDto>> shown = new();
-    private Sender[] last = [];
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<IWebSocketConnection, Dictionary<string, Dashboard.Shown>> shown = new();
+    private CastLedger.Stream[] last = [];
+    private bool rich;
     private long refreshed;
     private int running;
 
@@ -114,7 +202,15 @@ public sealed class CastSessions : SessionInfoWebSocketListener
     {
         this.dashboard = dashboard;
         this.ledger = ledger;
+        this.sessions = sessions;
+        sessions.PlaybackStart += NativePlayback;
         timer = new Timer(Tick, null, 2000, 2000);
+    }
+
+    private void NativePlayback(object? sender, PlaybackProgressEventArgs e)
+    {
+        if (e.Session is { } s && !string.IsNullOrEmpty(s.DeviceId))
+            ledger.NativePlayback(s.UserId, s.DeviceId);
     }
 
     private void Tick(object? state)
@@ -124,9 +220,10 @@ public sealed class CastSessions : SessionInfoWebSocketListener
         {
             if (!Plugin.Tracking && last.Length == 0) { ledger.Reset(); return; }
             if (!Plugin.Tracking) ledger.Reset();
-            var current = Plugin.Reporting ? ledger.Snapshot() : [];
-            if (!current.SequenceEqual(last) || (current.Length > 0 && Environment.TickCount64 - refreshed >= 30000))
+            var current = Plugin.Reporting ? ledger.Streams() : [];
+            if (!current.SequenceEqual(last) || (current.Length > 0 && (rich != Plugin.RichCards || Environment.TickCount64 - refreshed >= 15000)))
             {
+                rich = Plugin.RichCards;
                 last = current;
                 refreshed = Environment.TickCount64;
                 SendData(true);
@@ -146,7 +243,7 @@ public sealed class CastSessions : SessionInfoWebSocketListener
                 user.HasPermission(PermissionKind.IsAdministrator) && dashboard.IsAdmin(user.Id))
             {
                 var previous = shown.GetOrCreateValue(connection);
-                lock (previous) return dashboard.Project(stock.ToArray(), previous);
+                lock (previous) return dashboard.Project(stock.ToArray(), user.Id, previous);
             }
         }
         catch (Exception) { /* Never interrupt normal Sessions delivery. */ }
@@ -155,6 +252,7 @@ public sealed class CastSessions : SessionInfoWebSocketListener
 
     protected override async ValueTask DisposeAsyncCore()
     {
+        sessions.PlaybackStart -= NativePlayback;
         await timer.DisposeAsync().ConfigureAwait(false);
         await base.DisposeAsyncCore().ConfigureAwait(false);
     }

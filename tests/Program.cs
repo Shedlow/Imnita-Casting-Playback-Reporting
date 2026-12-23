@@ -93,6 +93,95 @@ var wins = 0;
 Parallel.For(0, 64, _ => { if (ledger.Retry(sender)) Interlocked.Increment(ref wins); });
 Check(wins == 1, "simultaneous retries consume a single hint");
 
+ledger.Reset();
+ledger.Negotiate(play, sender, ["source"]);
+for (var n = 0; n <= 42; n++)
+{
+    Deliver(play, n);
+    clock.Now += n == 26 ? 71000 : 3000;
+}
+Check(ledger.Streams().Single() == new CastLedger.Stream(sender, play, "source"), "retain identity through a short pause");
+Deliver(play, 266);
+Check(ledger.Snapshot().Single() == sender, "forward seek keeps its existing sender card");
+Deliver(play, 42);
+Check(!ledger.Retry(sender) && ledger.Snapshot().Single() == sender, "late segment keeps the established card without recovery");
+ledger.NativePlayback(Guid.NewGuid(), sender.Device);
+Check(ledger.Snapshot().Single() == sender, "unrelated playback leaves the card alone");
+ledger.NativePlayback(sender.User, sender.Device);
+Check(ledger.Snapshot().Length == 0 && !ledger.Retry(sender), "native playback retires stale progress and recovery");
+ledger.Reset();
+ledger.Negotiate(play, sender, ["source"]);
+Deliver(play, 0);
+clock.Now += 10000;
+Check(!ledger.Retry(sender with { Registration = 99 }), "new login cannot consume another registration's retry");
+Deliver(play, 1);
+Deliver(play, 2);
+var other = sender with { User = Guid.NewGuid(), Device = "PHONE" };
+ledger.Negotiate(second, other, ["other"]);
+foreach (var i in new[] { 0, 1 })
+    ledger.Delivered(second, other.User, other.Item, other.Device, "other", i);
+Check(ledger.Streams().Length == 0, "suppress conflicting users sharing a device identity");
+
+ledger.Reset();
+var phone = sender with { Registration = 7 };
+ledger.Negotiate(play, phone, ["source"]);
+Deliver(play, 0);
+clock.Now += 8000;
+Check(ledger.Retry(phone, true), "smart display can consume the initial stall");
+ledger.Negotiate(second, phone, ["source"], smartRetry: true);
+Deliver(second, 0);
+Deliver(second, 1);
+Deliver(second, 2);
+Check(!ledger.Retry(phone, true), "a startup burst cannot establish a recast preference");
+clock.Now += 3000;
+Deliver(second, 120);
+Check(ledger.Retry(phone, true) && ledger.Retry(phone, true), "sustained recovery covers repeated recasts after a seek");
+Check(!ledger.Retry(phone), "other modes ignore a working smart display retry");
+Check(!ledger.Retry(phone with { Registration = 8 }, true) &&
+      !ledger.Retry(phone with { Device = "tablet" }, true) &&
+      !ledger.Retry(phone with { User = Guid.NewGuid() }, true) &&
+      !ledger.Retry(phone with { Item = Guid.NewGuid() }, true), "scope recast to login, phone, account and movie");
+ledger.NativePlayback(phone.User, phone.Device);
+var reconnected = phone with { Session = "reconnected" };
+Check(ledger.Snapshot().Length == 0 && ledger.Retry(reconnected, true), "returning to phone clears the card but preserves a working format after reconnect");
+clock.Now += 119999;
+ledger.Negotiate(Guid.NewGuid(), reconnected, ["source"], smartRetry: true);
+Check(ledger.Retry(reconnected, true), "quick recast remains available before expiry");
+clock.Now++;
+Check(!ledger.Retry(phone, true), "unused negotiations never renew the two minute preference");
+ledger.Reset();
+ledger.Negotiate(play, phone, ["source"]);
+Deliver(play, 0);
+clock.Now += 4000;
+Deliver(play, 1);
+Deliver(play, 2);
+Check(!ledger.Retry(phone, true), "successful original quality never triggers a downgrade");
+var newLogin = phone with { Registration = 8, Session = "new-login" };
+clock.Now += 7000;
+ledger.Negotiate(second, newLogin, ["source"]);
+Deliver(second, 0);
+Deliver(second, 1);
+Check(ledger.Streams().Length == 0, "do not reuse a stale session for a new login");
+clock.Now += 10000;
+Deliver(second, 2);
+Check(ledger.Streams().Single() == new CastLedger.Stream(newLogin, second, "source"),
+    "an established recast replaces non-overlapping delivery of the same item");
+Deliver(play, 3);
+Check(ledger.Streams().Length == 0, "concurrent delivery on one device is still ambiguous");
+ledger.Reset();
+ledger.Negotiate(play, phone, ["source"]);
+Deliver(play, 0);
+Deliver(play, 1);
+clock.Now += 1000;
+var nextItem = phone with { Item = Guid.NewGuid() };
+ledger.Negotiate(second, nextItem, ["source"]);
+foreach (var i in new[] { 0, 1, 2 })
+{
+    ledger.Delivered(second, phone.User, nextItem.Item, phone.Device, "source", i);
+    clock.Now += 5000;
+}
+Check(ledger.Streams().Length == 0, "different movies cannot replace a recent candidate");
+
 sealed class TestClock : TimeProvider
 {
     public long Now;
