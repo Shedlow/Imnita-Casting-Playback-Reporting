@@ -2,15 +2,24 @@
 
 A server plugin for Jellyfin 12.4. The first milestone is to learn which requests distinguish Google Cast from native Moonfin playback. **This build only collects diagnostics.** It leaves the Devices widget, sessions, playback history and remote controls alone.
 
+## Install the diagnostics preview
+
+In Jellyfin 12.4, open **Dashboard → Plugins → Repositories**. Add **Imnita Casting Playback Reporting** using this URL.
+
+```text
+https://raw.githubusercontent.com/Shedlow/Imnita-Casting-Playback-Reporting/main/manifest.json
+```
+
+Save, open **Catalog**, select **Imnita Casting Playback Reporting**, install and restart Jellyfin. Open the plugin settings as an administrator. Recording is off by default. No captures are uploaded to GitHub. Keep test files out of public issues.
+
 ## Run a comparison
 
-Use a test account, a short video and a quiet server. Ask other viewers before testing because a capture covers all eligible streams on the server.
+Use a quiet server. A test covers eligible video streams from all viewers.
 
-1. Open the plugin settings as an administrator. Leave the limit at five minutes for a short test.
-2. Choose **native**, press **Start**, then play the video on the phone without casting. Mark play, pause for 60 seconds, mark pause and resume as they happen, then stop playback.
-3. Press **Stop** in the plugin and **Export JSON**. Check the event count. Each new capture replaces the last one.
-4. Choose **cast** and repeat with the same video and phone connected to a Google Cast receiver. Keep notes on sender version, receiver type and the order of actions separately.
-5. Compare direct and HLS requests, response codes, segment sequence and receiver hints. A receiver hint alone cannot identify a cast. Empty traces may indicate missing authenticated context or a different route.
+1. Choose **On my phone or tablet**, select **Start test**, then play a video in Moonfin without casting.
+2. Follow the prompts. Use Moonfin to control playback and the plugin to mark each action. You can finish early.
+3. Select **Finish test** and **Download test file (.json)**. Save the file before clearing the results.
+4. Clear results, choose **Google Cast to a TV or smart display** and repeat with the same video. Note the sender, receiver and app version separately.
 
 No capture runs at startup. Events stay in memory for at most the capture limit plus ten minutes, with up to 2,048 events per capture. Clear removes the current trace. Exported copies remain wherever you save them. Treat them as private. The plugin stores keyed pseudonyms, relative timing, fixed action labels, range categories and coarse hints. It does not export raw headers, tokens, addresses, titles, usernames or URLs. Jellyfin's own logs are separate.
 
