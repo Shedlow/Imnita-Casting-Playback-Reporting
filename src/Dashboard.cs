@@ -144,7 +144,10 @@ public sealed class CastSessions : SessionInfoWebSocketListener
             if (!Plugin.Reporting && !shown.TryGetValue(connection, out _)) return stock;
             if (connection.AuthorizationInfo is { IsApiKey: false, User: { } user } &&
                 user.HasPermission(PermissionKind.IsAdministrator) && dashboard.IsAdmin(user.Id))
-                return dashboard.Project(stock.ToArray(), shown.GetOrCreateValue(connection));
+            {
+                var previous = shown.GetOrCreateValue(connection);
+                lock (previous) return dashboard.Project(stock.ToArray(), previous);
+            }
         }
         catch (Exception) { /* Never interrupt normal Sessions delivery. */ }
         return stock;

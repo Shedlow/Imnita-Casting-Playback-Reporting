@@ -38,3 +38,9 @@ The integration test used a synthetic Moonfin sender, test users, locally genera
 ## 0.2.2.0 smart display retry
 
 Updated from 0.2.1.0 by the local Update Plugins task. All 18 automated checks passed. The settings page script saved all five modes through the real API using simulated form controls. A synthetic 1080p H.264 High 10 level 5 source with 5.1 FLAC was negotiated using a Moonfin-shaped Cast profile. With smart display retry enabled, the first request retained its existing constraints. After one completed segment and a nine-second wait, a matching new request disabled stream copying. FFprobe confirmed 1280x720, 8-bit H.264 High level 4.1, 24 fps and AAC-LC stereo. The original frame rate was below the 30 fps ceiling. The plugin does not know the receiver model. Tests on physical devices are still required.
+
+## 0.2.3.0 retry history
+
+Reproduced a false recovery on the 0.2.2.0 ledger after advancing to segment five and seeking to zero. The dashboard resets its progress after large backward seeks and long pauses. The retry decision now retains separate startup history for the life of that play ID. Any completed nonzero segment disqualifies recovery. A duplicate zero cannot extend the window. Concurrent dashboard updates also serialize access to each connection's previous labels.
+
+All 25 automated checks passed, including the inclusive 8–120 second window and 64 concurrent retry attempts. On the disposable server, Update Plugins upgraded 0.2.2.0 to 0.2.3.0. Only the new plugin remained after lab restart and its DLL matched the release build. The simulated smart display retry still produced 1280×720 8-bit H.264 level 4.1 and stereo AAC. The simulated dashboard showed a single inferred row over REST and WebSocket with no native playing item. Filtered and non-admin REST queries omitted the label. Physical receiver tests remain outstanding.

@@ -13,6 +13,8 @@ public sealed class CastLedger(TimeProvider clock)
         public int Segment = -1, Advances;
         public string? Selected;
         public bool Retried;
+        public long? Startup;
+        public bool AdvancedPastZero;
     }
 
     private readonly Dictionary<Guid, Entry> entries = new();
@@ -50,6 +52,9 @@ public sealed class CastLedger(TimeProvider clock)
                 (e.Selected != null && source != e.Selected) || segment < 0) return;
             var now = Now;
             if (Age(e.Last, now) >= 600) { entries.Remove(play); return; }
+            // Dashboard progress resets after a pause or seek. Startup evidence never resets.
+            if (segment != 0) e.AdvancedPastZero = true;
+            else e.Startup ??= now;
             if (Age(e.Last, now) >= 75) { e.Advances = 0; e.Segment = -1; }
             if (segment == e.Segment) return;
             if (segment < e.Segment)
@@ -72,8 +77,8 @@ public sealed class CastLedger(TimeProvider clock)
             var now = Now;
             var recent = entries.Values.Where(e => e.Sender == sender && e.Advances > 0 &&
                 Age(e.Last, now) <= 120).ToArray();
-            if (recent.Length != 1 || recent[0] is not { Advances: 1, Segment: 0, Retried: false } stalled ||
-                Age(stalled.Last, now) < 8) return false;
+            if (recent.Length != 1 || recent[0] is not { Startup: long first, AdvancedPastZero: false, Retried: false } stalled ||
+                Age(first, now) is < 8 or > 120) return false;
             stalled.Retried = true;
             return true;
         }

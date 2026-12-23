@@ -69,6 +69,30 @@ Check(ledger.Snapshot().Single() == sender, "reacquire after long pause");
 clock.Now += 75000;
 Check(ledger.Snapshot().Length == 0, "clear after 75 seconds without advancing segments");
 
+bool WouldRetry(int[] initial, int gap, int[] later, int delay)
+{
+    ledger.Reset();
+    ledger.Negotiate(play, sender, ["source"]);
+    foreach (var n in initial) Deliver(play, n);
+    clock.Now += gap;
+    foreach (var n in later) Deliver(play, n);
+    clock.Now += delay;
+    return ledger.Retry(sender);
+}
+Check(!WouldRetry([0,1,2,5], 1000, [0], 9000), "seek to zero cannot trigger recovery");
+Check(!WouldRetry([0,1], 76000, [0], 9000), "pause cannot reset startup history");
+Check(!WouldRetry([0], 119000, [0], 9000), "duplicate segment cannot extend retry window");
+Check(!WouldRetry([0], 0, [], 7999) && WouldRetry([0], 0, [], 8000), "lower retry boundary");
+Check(WouldRetry([0], 0, [], 120000) && !WouldRetry([0], 0, [], 120001), "upper retry boundary");
+Check(!WouldRetry([3,0], 0, [], 9000), "nonzero startup cannot trigger recovery");
+ledger.Reset();
+ledger.Negotiate(play, sender, ["source"]);
+Deliver(play, 0);
+clock.Now += 9000;
+var wins = 0;
+Parallel.For(0, 64, _ => { if (ledger.Retry(sender)) Interlocked.Increment(ref wins); });
+Check(wins == 1, "simultaneous retries consume a single hint");
+
 sealed class TestClock : TimeProvider
 {
     public long Now;
