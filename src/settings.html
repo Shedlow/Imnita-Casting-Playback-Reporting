@@ -1,0 +1,55 @@
+<div id="imnitaCastingPage" data-role="page" class="page type-interior pluginConfigurationPage">
+  <div data-role="content"><div class="content-primary">
+    <h2>Imnita Casting Playback Reporting</h2>
+    <p>Observe only. This records pseudonymous stream activity across the server. Use a test library with consenting viewers. No cast labels are applied.</p>
+    <label>Capture limit in minutes <input id="capMinutes" type="number" min="1" max="15" required></label>
+    <button type="button" is="emby-button" id="capSave">Save limit</button>
+    <h3>Controlled test</h3>
+    <p>Start before playback. Perform one action at a time and mark it immediately. Stop and export before starting another test. A new capture replaces the previous one.</p>
+    <select id="capName" aria-label="Test"><option>cast</option><option>native</option><option>download</option><option>concurrent</option></select>
+    <button is="emby-button" data-op="start">Start</button>
+    <select id="capAction" aria-label="Action"><option>play</option><option>pause</option><option>resume</option><option>seek</option><option>lock</option><option>close</option><option>next</option><option>stop</option></select>
+    <button is="emby-button" data-op="mark">Mark action</button>
+    <button is="emby-button" data-op="stop">Stop</button>
+    <p id="capStatus" role="status"></p>
+    <button is="emby-button" data-op="status">Refresh</button>
+    <button is="emby-button" data-op="export">Export JSON</button>
+    <button is="emby-button" data-op="clear">Clear</button>
+    <script>
+      (function () {
+        const page = document.querySelector('#imnitaCastingPage');
+        const get = id => page.querySelector('#cap' + id);
+        const plugin = '01a2a091-9cb7-7c55-93d4-e8a71b12e0c9';
+        const error = () => get('Status').textContent = 'Request failed. Check admin access, capture state, version and duplicate installations.';
+        async function run(op) {
+          const read = op === 'status' || op === 'export';
+          const label = op === 'start' ? get('Name').value : get('Action').value;
+          const url = ApiClient.getUrl('ImnitaCasting' + (read ? '' : '/' + op + '/' + label));
+          const data = await ApiClient.ajax({ type: read ? 'GET' : 'POST', url, dataType: 'json' });
+          get('Status').textContent = (data.Active ? 'Recording ' : 'Stopped ') + data.Name + ' · ' + data.Count + ' events · ' + data.Dropped + ' dropped';
+          if (op === 'export' && !data.Active && data.Name) {
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(new Blob([JSON.stringify(data,null,2)], {type:'application/json'}));
+            link.download = 'imnita-' + data.Name + '.json';
+            link.click();
+            setTimeout(() => URL.revokeObjectURL(link.href), 5000);
+          } else if (op === 'export') get('Status').textContent = 'Stop a capture before exporting.';
+        }
+        page.addEventListener('pageshow', () => {
+          ApiClient.getPluginConfiguration(plugin).then(c => get('Minutes').value = c.Minutes).catch(error);
+          run('status').catch(error);
+        });
+        page.querySelectorAll('[data-op]').forEach(b => b.onclick = () => run(b.dataset.op).catch(error));
+        get('Save').onclick = async () => {
+          if (!get('Minutes').reportValidity()) return;
+          try {
+            const c = await ApiClient.getPluginConfiguration(plugin);
+            c.Minutes = Number(get('Minutes').value);
+            await ApiClient.updatePluginConfiguration(plugin,c);
+            get('Status').textContent = 'Saved for the next capture.';
+          } catch { error(); }
+        };
+      })();
+    </script>
+  </div></div>
+</div>
