@@ -44,3 +44,12 @@ Updated from 0.2.1.0 by the local Update Plugins task. All 18 automated checks p
 Reproduced a false recovery on the 0.2.2.0 ledger after advancing to segment five and seeking to zero. The dashboard resets its progress after large backward seeks and long pauses. The retry decision now retains separate startup history for the life of that play ID. Any completed nonzero segment disqualifies recovery. A duplicate zero cannot extend the window. Concurrent dashboard updates also serialize access to each connection's previous labels.
 
 All 25 automated checks passed, including the inclusive 8–120 second window and 64 concurrent retry attempts. On the disposable server, Update Plugins upgraded 0.2.2.0 to 0.2.3.0. Only the new plugin remained after lab restart and its DLL matched the release build. The simulated smart display retry still produced 1280×720 8-bit H.264 level 4.1 and stereo AAC. The simulated dashboard showed a single inferred row over REST and WebSocket with no native playing item. Filtered and non-admin REST queries omitted the label. Physical receiver tests remain outstanding.
+
+## 0.2.4.0 Docker compatibility
+
+Reproduced the 0.2.3.0 NotSupported startup failure in the official jellyfin/jellyfin:12.4 amd64 image pinned in README.md. Both lab servers reported Jellyfin 12.4.0. The Windows API assembly version was 12.0.0.0 and the Linux image supplied 1.0.0.0. The new build uses the latter and retains the 12.4.0.0 server ABI. A negative build test rejected the Windows reference. All 25 automated tests passed.
+
+- The isolated Linux Update Plugins task installed 0.2.4.0 over the failed version from a loopback feed. Only 0.2.4.0 remained. The installed DLL matched the release build. Two subsequent container starts reported Active and enabled integration support. The temporary repository needed reconnection after the first container restart. A repeat catalog fetch succeeded on the second.
+- Simulated Moonfin Cast and ordinary playback using generated media. The ordinary request retained the sender profile. FFprobe measured H.264 level 4.1 and AAC stereo at 1280×720 for smart display retry and 1920×1080 for a 4K source in TV compatibility mode.
+- A single inferred admin label appeared and expired over REST and WebSocket. Filtered and non-admin REST responses omitted it. No native playing item was created.
+- The same ZIP upgraded the Windows 12.4 lab, retained settings and passed the simulated Cast retry. These checks did not exercise physical Cast hardware.

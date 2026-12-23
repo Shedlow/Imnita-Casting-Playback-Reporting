@@ -4,6 +4,8 @@ A Jellyfin 12.4 server plugin for Moonfin Google Cast. This preview adds opt-in 
 
 ## Install or update
 
+If 0.2.1.0 through 0.2.3.0 shows **NotSupported** on Docker, back up your plugin settings and run **Dashboard → Scheduled Tasks → Update Plugins**. Confirm that 0.2.4.0 or later is installed before restarting Jellyfin at a convenient time. Check for **Active** after startup. The test upgrade from 0.2.3.0 required no uninstall.
+
 In Jellyfin 12.4, open **Dashboard → Plugins → Repositories**. Add **Imnita Casting Playback Reporting** using this URL.
 
 ```text
@@ -47,10 +49,17 @@ No capture runs at startup. Events stay in memory for at most the capture limit 
 
 ## Build and test
 
-Use .NET 10 and PowerShell 7 from the project root. Set JellyfinDir to an extracted Jellyfin 12.4 server directory containing Jellyfin.Api.dll. This is a compile-time reference only. The ZIP must contain only the plugin DLL.
+Use .NET 10, Docker and PowerShell 7 from the project root. Extract the compile-time API reference from the pinned official Linux amd64 image. The Windows 12.4 API assembly has a higher assembly version and breaks loading on Docker. The build checks the reference hash and packaging checks the compiled dependency. Only the plugin DLL ships.
 
 ```powershell
-$env:JellyfinDir = 'C:\path\to\jellyfin-12.4'
+New-Item -ItemType Directory -Force dist/linuxref | Out-Null
+$image = 'jellyfin/jellyfin@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771'
+$id = docker create --platform linux/amd64 $image
+if ($LASTEXITCODE) { throw 'Docker create failed' }
+try {
+    docker cp "${id}:/jellyfin/Jellyfin.Api.dll" dist/linuxref/Jellyfin.Api.dll
+    if ($LASTEXITCODE) { throw 'API extraction failed' }
+} finally { docker rm -v $id }
 dotnet restore src
 dotnet run --project tests
 ./Package.ps1

@@ -14,6 +14,20 @@ $name = 'Imnita.CastingPlaybackReporting'
 $file = "src/bin/Release/net10.0/$name.dll"
 $assembly = [Reflection.AssemblyName]::GetAssemblyName((Resolve-Path $file))
 if ($assembly.Name -ne $name -or $assembly.Version.ToString() -ne $Version) { throw 'Assembly mismatch' }
+# Inspect the emitted reference too, including incremental builds.
+$stream = [IO.File]::OpenRead((Resolve-Path $file))
+try {
+  $pe = [Reflection.PortableExecutable.PEReader]::new($stream)
+  $reader = [Reflection.Metadata.PEReaderExtensions]::GetMetadataReader($pe)
+  $refs = @(foreach ($handle in $reader.AssemblyReferences) {
+    $ref = $reader.GetAssemblyReference($handle)
+    if ($reader.GetString($ref.Name) -eq 'Jellyfin.Api') { $ref.Version.ToString() }
+  })
+  if ($refs.Count -ne 1 -or $refs[0] -ne '1.0.0.0') { throw 'Incompatible Jellyfin.Api assembly reference' }
+} finally {
+  if ($pe) { $pe.Dispose() }
+  $stream.Dispose()
+}
 New-Item -Type Directory -Force dist | Out-Null
 $zip = "$name-$Version.zip"
 Compress-Archive $file "dist/$zip" -Force
