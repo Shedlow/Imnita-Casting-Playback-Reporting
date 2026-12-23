@@ -9,6 +9,12 @@ Reference server [12.4](https://github.com/jellyfin/jellyfin/tree/83d0d0e7f76e23
 - Verified anonymous access returned 401 and a signed-in non-admin received 403.
 - Played an artificial eight-second MP4 via the video endpoint. Full GET returned 200 with one direct event and one completion. A 10,000-byte range returned 206 with one pair. HEAD and a 100-byte range produced no extra events.
 
+## Preview 0.1.0.0
+
+Downloaded the ZIP through the loopback feed and verified the manifest checksum. Uninstalled the rehearsal build via Jellyfin and installed the preview via catalog. After restart Jellyfin reported 0.1.0.0 active, retained the nine-minute setting and discarded old events. The installed DLL matched the build by SHA-256. Two HLS segments returned 200 and yielded sequence 0 and 1 with one completion each. An unsupported capture label returned 400. The stock sessions endpoint remained available.
+
+The HTML returned by Jellyfin passed a JavaScript smoke test with simulated page elements and API client. A full browser test remains outstanding.
+
 ## Outstanding before stable release
 
-Verify the settings UI, HLS, aborted requests, proxy buffering, downloads, queue preloading, multiple users, concurrent sessions and late native reports. Repeat with real Moonfin senders, receivers and Intros installed on a compatible test instance. Check skipped upgrades, duplicate copies, invalid ABI and checksum, interrupted download, read-only configuration and rollback. No dashboard projection ships here. Require proven receiver evidence and correct attribution before adding labels. Verify identical admin-only visibility and timely clearing in both REST and live updates before enabling any projection.
+Verify the settings UI, receiver-driven HLS, aborted requests, proxy buffering, downloads, queue preloading, multiple users, concurrent sessions and late native reports. Repeat with real Moonfin senders, receivers and Intros installed on a compatible test instance. Check skipped upgrades, duplicate copies, invalid ABI and checksum, interrupted download, read-only configuration and rollback. No dashboard projection ships here. Require proven receiver evidence and correct attribution before adding labels. Verify identical admin-only visibility and timely clearing in both REST and live updates before enabling any projection.
