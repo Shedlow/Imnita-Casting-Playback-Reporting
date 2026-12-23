@@ -6,6 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../src/CastLedger.cs" Link="CastLedger.cs" />
     <Compile Include="../src/Capture.cs" Link="Capture.cs" />
   </ItemGroup>
 </Project>

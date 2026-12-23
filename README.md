@@ -1,8 +1,8 @@
 # Imnita Casting Playback Reporting
 
-A server plugin for Jellyfin 12.4. The first milestone is to learn which requests distinguish Google Cast from native Moonfin playback. **This build only collects diagnostics.** It leaves the Devices widget, sessions, playback history and remote controls alone.
+A Jellyfin 12.4 server plugin for Moonfin Google Cast. This preview adds opt-in administrator dashboard labels and playback compatibility options. Both are off by default. Private diagnostics work independently.
 
-## Install the diagnostics preview
+## Install or update
 
 In Jellyfin 12.4, open **Dashboard → Plugins → Repositories**. Add **Imnita Casting Playback Reporting** using this URL.
 
@@ -11,6 +11,27 @@ https://raw.githubusercontent.com/Shedlow/Imnita-Casting-Playback-Reporting/main
 ```
 
 Save, open **Catalog**, select **Imnita Casting Playback Reporting**, install and restart Jellyfin. Open the plugin settings as an administrator. Recording is off by default. No captures are uploaded to GitHub. Keep test files out of public issues.
+
+Already using the feed? Back up your plugin configuration, run **Scheduled Tasks → Update Plugins**, then restart Jellyfin at a convenient time. Open the plugin settings and select **Save settings** after choosing the options below.
+
+## Dashboard reporting
+
+Enable **Show inferred casts** to add “Cast inferred” and the title to an existing idle Moonfin device. The label appears after at least 10 seconds, three advancing completed HLS segments across at least three seconds and a matching server-issued playback ID. It expires about 75 seconds after the last advance. Real playback takes precedence. There is no simulated playback, watch progress or receiver control.
+
+This only covers matching authenticated Moonfin Chromecast negotiations and CrKey HLS traffic. Missing IDs, direct files, an ambiguous sender, a long pause or a buffered stream can leave the card unlabeled. The plugin edits copies sent to administrators on the dashboard-shaped sessions query and the Sessions WebSocket, so other admin clients consuming these can see the label too. An idle card can linger until refresh. Third-party listener replacements and other Jellyfin versions are unsupported.
+
+## Google Cast quality
+
+| Mode | What happens |
+| --- | --- |
+| Keep Moonfin settings | Leave negotiation unchanged. |
+| Original quality first | Keep the initial request intact. Try a fresh encode on a qualifying retry. Recommended for mixed receivers. |
+| Compatible up to 1080p | Prefer H.264 and AAC stereo from the first request, retaining compatible streams where possible. Also enables retry recovery. |
+| Always re-encode | Request a fresh H.264/AAC encode even for compatible video. Higher server load and possible quality loss. |
+
+If the first HLS segment completes but no more arrive, wait at least eight seconds and cast the same item again within two minutes. A new matching negotiation from that same sender can request a fresh encode once. This is a heuristic. It cannot detect the receiver’s error message, restart casting, fix a failure before the first segment or distinguish switching receivers mid-test. Server permissions, available encoders, client support and existing bandwidth limits still apply. Restore your usual Moonfin bitrate after any low-bitrate test.
+
+The compatibility options apply to all qualifying Moonfin Cast receivers. There is no reliable model identifier in the profile. They add no fixed bitrate ceiling. Depending on mode, the plugin retains up to 512 negotiation records in memory, with user, session, device, item, media source and play identifiers for matching. They age out after ten minutes of inactivity or twelve hours total. They are separate from diagnostic exports and never uploaded.
 
 ## Run a comparison
 
@@ -25,15 +46,16 @@ No capture runs at startup. Events stay in memory for at most the capture limit 
 
 ## Build and test
 
-Use .NET 10 and PowerShell 7 from the project root.
+Use .NET 10 and PowerShell 7 from the project root. Set JellyfinDir to an extracted Jellyfin 12.4 server directory containing Jellyfin.Api.dll. This is a compile-time reference only. The ZIP must contain only the plugin DLL.
 
 ```powershell
+$env:JellyfinDir = 'C:\path\to\jellyfin-12.4'
 dotnet restore src
 dotnet run --project tests
 ./Package.ps1
 ```
 
-The script produces a DLL-only ZIP and a local rehearsal manifest in dist. Serve only that directory on loopback port 18968 for a disposable server. Use the same plugin GUID for upgrades. See [verification notes](VERIFICATION.md).
+The script produces a DLL-only ZIP and a local rehearsal manifest in dist. Serve only that directory on loopback port 18968 for a disposable server. Use the same plugin GUID for upgrades. After uploading a tested release ZIP, run `./VerifyRelease.ps1` before updating the public manifest. See [verification notes](VERIFICATION.md).
 
 ## Recovery
 

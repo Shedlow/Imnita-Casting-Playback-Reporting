@@ -34,6 +34,41 @@ Check(c.Active == 0 && json.Contains("\"Dropped\":2") && !json.Contains(pseudony
 clock.Now = 661000;
 Check(Status().Contains("\"Count\":0"), "purge expired events");
 
+var ledger = new CastLedger(clock);
+var sender = new Sender(Guid.NewGuid(), "phone", "session", Guid.NewGuid());
+var play = Guid.NewGuid();
+void Deliver(Guid id, int seq) => ledger.Delivered(id, sender.User, sender.Item, sender.Device, "source", seq);
+ledger.Negotiate(play, sender, ["source"]);
+Deliver(play, 0);
+Deliver(play, 0);
+Check(!ledger.Retry(sender), "no instant retry");
+clock.Now += 10000;
+Check(ledger.Snapshot().Length == 0 && !ledger.Retry(sender with { Device = "other" }), "no label for stalled stream or cross-device retry");
+Check(ledger.Retry(sender) && !ledger.Retry(sender), "one retry per stalled negotiation");
+ledger.Delivered(play, Guid.NewGuid(), sender.Item, sender.Device, "source", 1);
+ledger.Delivered(play, sender.User, sender.Item, sender.Device, "other", 2);
+Deliver(Guid.NewGuid(), 3);
+Check(ledger.Snapshot().Length == 0, "ignore wrong user, source or play ID");
+Deliver(play, 1);
+Deliver(play, 2);
+Check(ledger.Snapshot().Single() == sender, "sustained delivery");
+var second = Guid.NewGuid();
+ledger.Negotiate(second, sender, ["source"]);
+Deliver(second, 0);
+Deliver(second, 1);
+Check(ledger.Snapshot().Length == 0, "suppress concurrent candidates on one sender");
+clock.Now += 75000;
+Check(ledger.Snapshot().Length == 0, "expire labels");
+Deliver(play, 150);
+Deliver(play, 151);
+clock.Now += 4000;
+Deliver(play, 152);
+Check(ledger.Snapshot().Length == 0, "wait for native reporting");
+clock.Now += 6000;
+Check(ledger.Snapshot().Single() == sender, "reacquire after long pause");
+clock.Now += 75000;
+Check(ledger.Snapshot().Length == 0, "clear after 75 seconds without advancing segments");
+
 sealed class TestClock : TimeProvider
 {
     public long Now;

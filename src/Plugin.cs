@@ -1,3 +1,5 @@
+using Jellyfin.Api.WebSocketListeners;
+using MediaBrowser.Controller.Net;
 using MediaBrowser.Common.Api;
 using MediaBrowser.Common.Configuration;
 using MediaBrowser.Common.Plugins;
@@ -14,6 +16,10 @@ namespace Imnita.CastingPlaybackReporting;
 
 public sealed class Preferences : BasePluginConfiguration
 {
+    public bool DashboardLabels { get; set; }
+    public int CastMode { get; set; }
+    [System.Xml.Serialization.XmlIgnore]
+    public bool IntegrationAvailable => Plugin.Supported && !Plugin.Conflict;
     public int Schema { get; set; } = 1;
     public int Minutes { get; set; } = 5;
 }
@@ -24,19 +30,23 @@ public sealed class Plugin : BasePlugin<Preferences>, IHasWebPages
     public override string Name => Title;
     public override Guid Id => new("01a2a091-9cb7-7c55-93d4-e8a71b12e0c9");
     internal static Plugin? Current;
+    internal static bool Supported;
+    internal static bool Reporting => Supported && !Conflict && Current?.Configuration is { Schema: 1, DashboardLabels: true };
+    internal static int Mode => Supported && !Conflict && Current?.Configuration is { Schema: 1 } c ? c.CastMode : 0;
+    internal static bool Tracking => Reporting || Mode is 1 or 2;
     internal static bool Conflict => AppDomain.CurrentDomain.GetData(typeof(Plugin).FullName!) is not 1;
 
     public Plugin(IApplicationPaths paths, IXmlSerializer xml, ILogger<Plugin> log) : base(paths, xml)
     {
         Current = this;
-        log.LogInformation("{Name} {Version} loaded. Observation defaults to off.", Title, Version);
+        log.LogInformation("{Name} {Version} loaded. Dashboard integration supported: {Supported}", Title, Version, Supported);
         if (Conflict)
             log.LogError("{Name} registration conflict. Disable extra copies offline and restart Jellyfin.", Title);
     }
 
     public override void UpdateConfiguration(BasePluginConfiguration configuration)
     {
-        if (Conflict || Configuration.Schema != 1 || configuration is not Preferences { Schema: 1, Minutes: >= 1 and <= 15 })
+        if (Conflict || Configuration.Schema != 1 || configuration is not Preferences { Schema: 1, CastMode: >= 0 and <= 3, Minutes: >= 1 and <= 15 })
             throw new InvalidOperationException("Check plugin copies, schema and duration (1–15 minutes).");
         var previous = Configuration;
         try { base.UpdateConfiguration(configuration); }
@@ -63,7 +73,16 @@ public sealed class Registration : IPluginServiceRegistrator
             domain.SetData(key, duplicate ? 2 : 1);
             if (duplicate) return;
             services.AddSingleton(new Capture(TimeProvider.System));
+            services.AddSingleton(new CastLedger(TimeProvider.System));
             services.Configure<MvcOptions>(o => o.Filters.Add<Observer>());
+            if (host.ApplicationVersion.Major != 12 || host.ApplicationVersion.Minor != 4) return;
+            var slots = services.Where(s => s.ServiceType == typeof(IWebSocketListener) && !s.IsKeyedService &&
+                s.ImplementationType == typeof(SessionInfoWebSocketListener) && s.Lifetime == ServiceLifetime.Singleton).ToArray();
+            if (slots.Length != 1) return;
+            services.AddSingleton<Dashboard>();
+            services[services.IndexOf(slots[0])] = ServiceDescriptor.Singleton<IWebSocketListener, CastSessions>();
+            services.Configure<MvcOptions>(o => { o.Filters.Add<Negotiation>(); o.Filters.Add<SessionResults>(); });
+            Plugin.Supported = true;
         }
     }
 }

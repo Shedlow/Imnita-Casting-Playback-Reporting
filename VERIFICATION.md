@@ -17,8 +17,20 @@ The HTML returned by Jellyfin passed a JavaScript smoke test with simulated page
 
 ## Outstanding before stable release
 
-Verify the settings UI, receiver-driven HLS, aborted requests, proxy buffering, downloads, queue preloading, multiple users, concurrent sessions and late native reports. Repeat with real Moonfin senders, receivers and Intros installed on a compatible test instance. Check skipped upgrades, duplicate copies, invalid ABI and checksum, interrupted download, read-only configuration and rollback. No dashboard projection ships here. Require proven receiver evidence and correct attribution before adding labels. Verify identical admin-only visibility and timely clearing in both REST and live updates before enabling any projection.
+Verify the settings UI, receiver-driven HLS, aborted requests, proxy buffering, downloads, queue preloading, multiple users, concurrent sessions and late native reports. Repeat with real Moonfin senders, receivers and Intros installed on a compatible test instance. Check skipped upgrades, duplicate copies, invalid ABI and checksum, interrupted download, read-only configuration and rollback. Check label clearing after a sender disappears, conflicts with other session listeners, API-key exclusions and duplicate registrations. Keep the integration opt-in until physical receiver and browser testing is complete.
 
 ## Guided preview 0.1.1.0
 
 Ran Update Plugins from 0.1.0.0 using a local feed. After restart only 0.1.1.0 remained and the saved nine-minute limit persisted. Exercised the settings script returned by Jellyfin using simulated DOM controls connected to the running 12.4 API. Confirmed a direct video request, completion, five guided marks, JSON download payload and clear. Physical Google Cast and the rendered settings page still need field testing.
+
+## 0.2.1.0 dashboard and compatibility preview
+
+On a disposable Jellyfin 12.4 Windows instance, upgraded 0.1.1.0 through a local 0.2.0.0 development build to 0.2.1.0 using Update Plugins. Only the new folder remained and the saved diagnostic duration survived. Verified the installed assembly against the Release output. All 18 capture and inference checks passed.
+
+The integration test used a synthetic Moonfin sender, test users, locally generated footage and an HTTP client simulating Cast segment requests. It exercised the actual Jellyfin playback negotiation, HLS, session APIs and WebSocket. The sender and receiver were simulated. This is not a physical receiver certification.
+
+- A single first segment followed by a new negotiation after nine seconds requested H.264, AAC and no video/audio stream copy in recovery mode. The initial request retained the original profile. Always re-encode also requested no video stream copy.
+- The compatibility setting preserved the bitrate allowance of the test request. FFprobe measured 1920×1080 H.264 and two-channel AAC in a segment produced from 3840×2160 HEVC and 5.1 AC-3. A non-Cast negotiation retained its original codecs.
+- The label was absent before the grace period and visible on the existing admin dashboard row afterwards. NowPlayingItem remained empty. A device-filtered admin request and a non-admin request did not receive the label.
+- With a connected admin WebSocket using keep-alives, the label appeared and was cleared on natural expiry. The REST result also cleared. An earlier simulated connection without keep-alives was dropped by Jellyfin after 60 seconds.
+- The embedded settings script was exercised against the server with simulated DOM controls. All four modes and the independent checkbox saved correctly. The browser layout and physical device behavior remain unverified for this version.

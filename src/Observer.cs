@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Mvc.Filters;
 
 namespace Imnita.CastingPlaybackReporting;
 
-public sealed class Observer(Capture capture) : IAsyncResourceFilter
+public sealed class Observer(Capture capture, CastLedger ledger) : IAsyncResourceFilter
 {
     public static bool UserId(ClaimsPrincipal principal, out Guid user)
     {
@@ -18,7 +18,7 @@ public sealed class Observer(Capture capture) : IAsyncResourceFilter
     public async Task OnResourceExecutionAsync(ResourceExecutingContext context, ResourceExecutionDelegate next)
     {
         var id = capture.Active;
-        if (id != 0 && !Plugin.Conflict && context.ActionDescriptor is ControllerActionDescriptor action)
+        if ((id != 0 || Plugin.Tracking) && !Plugin.Conflict && context.ActionDescriptor is ControllerActionDescriptor action)
         {
             try { Attach(context.HttpContext, action, id); }
             catch (Exception) { /* Diagnostics must never interrupt delivery. */ }
@@ -43,12 +43,21 @@ public sealed class Observer(Capture capture) : IAsyncResourceFilter
             segment = number;
         }
 
+        var device = http.User.FindFirst("Jellyfin-DeviceId")?.Value ?? "";
+        var source = req.Query["MediaSourceId"].ToString();
+        var cast = Plugin.Tracking && hls && req.Headers.UserAgent.ToString().Contains("CrKey", StringComparison.OrdinalIgnoreCase);
+        Guid.TryParse(req.Query["PlaySessionId"].ToString(), out var play);
+        if (!cast && id == 0) return;
         var request = Guid.NewGuid().ToString("N")[..12];
         var state = 0;
         void Finish(string kind)
         {
             if (Interlocked.CompareExchange(ref state, 2, 1) == 1 && !Plugin.Conflict)
-                capture.Record(id, (ms, _) => new(ms, kind, request));
+            {
+                if (id != 0) capture.Record(id, (ms, _) => new(ms, kind, request));
+                if (cast && kind == "complete" && Plugin.Tracking && segment.HasValue)
+                    ledger.Delivered(play, user, item, device, source, segment.Value);
+            }
         }
         var token = http.RequestAborted;
         res.OnStarting(() =>
@@ -62,7 +71,7 @@ public sealed class Observer(Capture capture) : IAsyncResourceFilter
                     var ua = req.Headers.UserAgent.ToString();
                     var hint = ua.Contains("CrKey", StringComparison.OrdinalIgnoreCase) ? "CrKey" :
                         ua.Contains("Chromecast", StringComparison.OrdinalIgnoreCase) ? "Chromecast" : "unknown";
-                    capture.Record(id, (ms, hash) => new(ms, hls ? "hls" : "direct", request, res.StatusCode,
+                    if (id != 0) capture.Record(id, (ms, hash) => new(ms, hls ? "hls" : "direct", request, res.StatusCode,
                         hash("user", user.ToString("N")), hash("item", item.ToString("N")),
                         hash("device", http.User.FindFirst("Jellyfin-DeviceId")?.Value ?? ""),
                         hash("play", req.Query["PlaySessionId"].ToString()),
