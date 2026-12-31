@@ -128,6 +128,19 @@ public sealed class CastLedger(TimeProvider clock)
         }
     }
 
+    // Seconds since this cast began delivering video and since its last segment.
+    public sealed record Timed(Stream Stream, double Started, double LastSegment);
+
+    public Timed[] TimedStreams()
+    {
+        // The lock is re-entrant, so the list and its times come from one moment.
+        lock (gate)
+        {
+            var now = Now;
+            return Streams().Select(s => new Timed(s, Age(entries[s.Play].First, now), Age(entries[s.Play].Last, now))).ToArray();
+        }
+    }
+
     public void Reset() { lock (gate) entries.Clear(); }
 
     public void NativePlayback(Guid user, string device)
