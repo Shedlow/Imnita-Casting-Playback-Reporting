@@ -2,6 +2,9 @@
 
 Reference server [12.4](https://github.com/jellyfin/jellyfin/tree/83d0d0e7f76e23e2e085c8ff67d28b772d35967d) and [Web](https://github.com/jellyfin/jellyfin-web/tree/0a580ce8df89282dfd120b6d5efb8e106da23bd5). Package target Jellyfin.Controller 12.4.0, .NET 10.
 
+## Draft 0.2.6.0: cast list for JellyHub
+Adds the read-only `GET /ImnitaCasting/Active`. The 46 ledger and capture checks pass, including the new timing check. The full plugin has not been compiled or run against Jellyfin 12.4 yet, because the pinned server assembly was not available on the development PC. Before release: build it, call the endpoint with a server key, a signed-in administrator, a restricted administrator and a normal member (must be refused), with reporting on and off, and confirm watch history and the dashboard are unchanged.
+
 ## Preview 0.2.5.0
 
 All 45 automated checks passed. The labs used generated media, simulated Moonfin negotiations and Cast HLS requests. These tests do not measure decoder behaviour on physical receivers.

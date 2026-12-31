@@ -28,6 +28,9 @@ For a richer Devices card, also enable **Show artwork and title details on infer
 
 This only covers matching authenticated Moonfin Chromecast negotiations and CrKey HLS traffic. Missing IDs, direct files, an ambiguous sender, a long pause or a buffered stream can leave the card unlabeled. The plugin edits copies sent to administrators on the dashboard-shaped sessions query and the Sessions WebSocket, so other admin clients consuming these can see the label too. An idle card can linger until refresh. Third-party listener replacements and other Jellyfin versions are unsupported.
 
+## JellyHub
+With Show inferred casts on, `GET /ImnitaCasting/Active` lists the same inferred casts for JellyHub. It needs an administrator sign-in or a server API key and is read-only. It gives the member, sending phone, title, episode, how long the cast has run and how long ago video was last fetched. It does not name the receiver, guess a position or change watch history.
+
 ## Google Cast quality
 
 | Mode | What happens |

@@ -108,3 +108,16 @@ public sealed class CaptureController(Capture capture) : ControllerBase
         return result is null ? BadRequest() : Ok(result);
     }
 }
+
+// Server administrators and server API keys only. Follows the "Show inferred casts" switch.
+[ApiController, Route("ImnitaCasting"), Authorize(Policy = Policies.RequiresElevation)]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+public sealed class ActiveCastsController(IServiceProvider services) : ControllerBase
+{
+    [HttpGet("Active")]
+    public IActionResult Active()
+    {
+        var dashboard = Plugin.Reporting ? services.GetService<Dashboard>() : null;
+        return Ok(new { Version = 1, Enabled = dashboard != null, Casts = dashboard?.Active(Observer.UserId(User, out var viewer) ? viewer : null) ?? [] });
+    }
+}

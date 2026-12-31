@@ -104,6 +104,58 @@ public sealed class Dashboard(CastLedger ledger, IUserManager users, ILibraryMan
         return output.ToArray();
     }
 
+    // A read-only list for JellyHub, which signs in with a server API key. Session
+    // results are never edited for it. Contains no addresses, tokens or play IDs.
+    // A signed-in administrator only sees titles their own account may see.
+    public object[] Active(Guid? viewer)
+    {
+        var list = new List<object>();
+        foreach (var timed in ledger.TimedStreams())
+        {
+            // One unreadable cast must not hide the others.
+            try { if (Describe(timed, viewer) is { } cast) list.Add(cast); }
+            catch (Exception) { }
+        }
+        return list.ToArray();
+    }
+
+    private object? Describe(CastLedger.Timed timed, Guid? viewer)
+    {
+        var sender = timed.Stream.Sender;
+        var user = users.GetUserById(sender.User);
+        if (user == null || user.HasPermission(PermissionKind.IsDisabled)) return null;
+        var login = devices.GetDevices(new DeviceQuery { DeviceId = sender.Device, UserId = sender.User })
+            .Items.FirstOrDefault(d => d.Id == sender.Registration && Negotiation.Moonfin(d.AppName));
+        if (login == null) return null;
+        // Playback Jellyfin already reports takes precedence.
+        if (sessions.Sessions.Any(s => s.UserId == sender.User && s.NowPlayingItem is { } playing &&
+            (string.Equals(s.DeviceId, sender.Device, StringComparison.OrdinalIgnoreCase) || playing.Id == sender.Item))) return null;
+        var item = library.GetItemById<Video>(sender.Item, user);
+        if (item == null || item.GetPlayAccess(user) != PlayAccess.Full) return null;
+        if (viewer is { } admin && admin != user.Id && library.GetItemById<Video>(sender.Item, admin) == null) return null;
+        var ep = item as Episode;
+        var job = Job(timed.Stream);
+        var info = job == null ? null : sessions.Sessions.FirstOrDefault(s => s.Id == sender.Session && s.UserId == sender.User)?.TranscodingInfo;
+        return new
+        {
+            UserId = user.Id.ToString("N"), UserName = user.Username, DeviceId = sender.Device, login.DeviceName,
+            Client = login.AppName, ApplicationVersion = login.AppVersion,
+            ItemId = item.Id.ToString("N"), item.Name, Type = item.GetBaseItemKind().ToString(), item.ProductionYear, item.RunTimeTicks,
+            SeriesId = ep?.SeriesId.ToString("N"), ep?.SeriesName, ep?.ParentIndexNumber, ep?.IndexNumber, ep?.IndexNumberEnd,
+            StartedSecondsAgo = (int)timed.Started, LastVideoSecondsAgo = (int)timed.LastSegment,
+            Converting = info == null ? null : new { info.VideoCodec, info.AudioCodec, info.Width, info.Height, info.IsVideoDirect,
+                info.IsAudioDirect, Bitrate = job!.BitRate ?? info.Bitrate, Reasons = info.TranscodeReasons.ToString() }
+        };
+    }
+
+    private TranscodingJob? Job(CastLedger.Stream stream)
+    {
+        var job = jobs.GetTranscodingJob(stream.Play.ToString("N"));
+        return job == null || job.HasExited || job.DeviceId != stream.Sender.Device ||
+            !Guid.TryParse(job.PlaySessionId, out var play) || play != stream.Play ||
+            !string.Equals(job.MediaSource?.Id, stream.Source, StringComparison.OrdinalIgnoreCase) ? null : job;
+    }
+
     private void Decorate(SessionInfoDto copy, Video item, CastLedger.Stream stream)
     {
         var ep = item as Episode;
@@ -137,10 +189,7 @@ public sealed class Dashboard(CastLedger ledger, IUserManager users, ILibraryMan
         var info = copy.TranscodingInfo;
         copy.TranscodingInfo = null;
         if (info == null) return;
-        var job = jobs.GetTranscodingJob(stream.Play.ToString("N"));
-        if (job == null || job.HasExited || job.DeviceId != stream.Sender.Device ||
-            !Guid.TryParse(job.PlaySessionId, out var play) || play != stream.Play ||
-            !string.Equals(job.MediaSource?.Id, stream.Source, StringComparison.OrdinalIgnoreCase)) return;
+        if (Job(stream) is not { } job) return;
         copy.TranscodingInfo = new TranscodingInfo
         {
             VideoCodec = info.VideoCodec, AudioCodec = info.AudioCodec, AudioChannels = info.AudioChannels,
